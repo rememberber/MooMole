@@ -1,0 +1,88 @@
+import { invoke } from '@tauri-apps/api/core'
+
+export type Query =
+  | { kind: 'apps' }
+  | { kind: 'analyze'; path?: string }
+  | { kind: 'history'; limit: number }
+  | { kind: 'status' }
+
+export type Task =
+  | { kind: 'clean'; dryRun: boolean }
+  | { kind: 'optimize'; dryRun: boolean }
+  | { kind: 'uninstall'; names: string[] }
+
+export const query = <T>(q: Query) => invoke<T>('query', { query: q })
+export const cancelScan = () => invoke<void>('cancel_scan')
+export const reveal = (path: string) => invoke<void>('reveal', { path })
+export const openTrash = () => invoke<void>('open_trash')
+export const openLink = (url: string) => invoke<void>('open_link', { url })
+export const engineInfo = () =>
+  invoke<{ version: string | null; revision: string | null; path: string }>('engine_info')
+
+export interface App {
+  name: string
+  bundle_id: string
+  source: string
+  uninstall_name: string
+  path: string
+  size: string
+}
+
+export interface Entry {
+  name: string
+  path: string
+  size: number
+  is_dir: boolean
+  scan_status?: string
+}
+
+export interface Analysis {
+  path: string
+  overview: boolean
+  scan_status: string
+  entries: Entry[]
+  total_size?: number
+  size?: number
+}
+
+export interface Session {
+  command: string
+  run_id: string
+  started_at: string
+  ended_at: string
+  items: number
+  size: string
+  operation_count: number
+  failed_tasks: number
+  actions: Record<string, number>
+}
+
+export interface History {
+  sessions: Session[]
+  deletions: { time?: string; path?: string; action?: string; size?: string; command?: string }[]
+}
+
+export interface Update {
+  version: string
+  notes: string
+  releaseUrl: string
+  asset: { fileName: string; size: number }
+}
+
+export const updateCheck = () => invoke<Update | null>('update_check')
+export const updateDownload = () => invoke<string>('update_download')
+export const updateInstall = () => invoke<void>('update_install')
+
+export function formatBytes(bytes: number | undefined | null): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '--'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let i = 0
+  let n = bytes
+  while (n >= 1000 && i < units.length - 1) {
+    n /= 1000
+    i++
+  }
+  return `${n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)} ${units[i]}`
+}
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))

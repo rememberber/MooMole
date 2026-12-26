@@ -1,7 +1,7 @@
 [package]
 name = "moomole"
-version = "0.3.2"
-description = "A local-first desktop research project powered by Mole CLI"
+version = "0.4.0"
+description = "A simple macOS GUI for Mole CLI"
 edition = "2021"
 license = "GPL-3.0-only"
 
@@ -10,51 +10,14 @@ name = "moomole_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-cc = "1"
 tauri-build = { version = "2", features = [] }
-serde_json = "1"
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-dialog = "2"
+tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.37", features = ["bundled", "hooks"] }
-tokio = { version = "1", features = ["process", "fs", "io-util", "time", "sync", "macros"] }
-uuid = { version = "1", features = ["v4"] }
-libc = "0.2"
+portable-pty = "0.9"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
+semver = "1"
 sha2 = "0.10"
-base64 = "=0.22.1"
-ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std"] }
-zip = { version = "=4.6.1", default-features = false, features = ["deflate-flate2-zlib-rs", "unreserved", "aes-crypto"] }
-zeroize = "=1.9.1"
-
-tempfile = "3"
-reqwest = { version = "=0.13.5", default-features = false, features = ["native-tls", "system-proxy"] }
-semver = "=1.0.28"
-flate2 = { version = "=1.1.10", default-features = false, features = ["zlib-rs"] }
-quick-xml = { version = "=0.42.0", default-features = false }
-
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["NSAppleScript"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-core-foundation-sys = "=0.8.7"
-
-objc2 = "=0.6.5"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL", "NSData", "NSDictionary", "NSGeometry", "NSPropertyList", "NSValue"] }
-
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "libc", "block2", "NSWorkspace", "NSRunningApplication", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics", "objc2-core-foundation"] }
-
-[features]
-custom-protocol = ["tauri/custom-protocol"]
-
-# Keep local test/development builds from accumulating multi-gigabyte full
-# debug symbol and incremental copies. Release packaging is unchanged.
-[profile.dev]
-debug = 1
-incremental = false
-
-[profile.test]
-debug = 1
-incremental = false
+hex = "0.4"

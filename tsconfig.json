@@ -5,16 +5,12 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "jsxImportSource": "@moomole/i18n",
-    "paths": { "@moomole/i18n/*": ["./src/i18n/*"] },
     "strict": true,
-    "skipLibCheck": true,
     "noEmit": true,
-    "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
     "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "types": ["vite/client", "vitest/globals"]
+    "noUnusedParameters": true
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src"]
 }

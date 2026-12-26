@@ -1,51 +1,22 @@
-# MooMole 开发约束
+# AGENTS.md
 
-## 产品宗旨
+MooMole is a thin macOS desktop GUI (Tauri + React + TypeScript) around the bundled [Mole CLI](https://github.com/tw93/Mole).
 
-2026-10-29 用户授权的新主线：面向普通 Mac 用户推进一键清理、常用软件专项、个人文件整理、完整应用管理、重复文件/相似照片、可操作空间分析、问题修复、恢复与持续管理全部八个方向。按 `docs/consumer-roadmap.md` 逐步实施；下文原先围绕 CLI 的定位及旧排期不限制本轮功能范围，真实操作、结构化选择、保护与免费分发要求继续适用。
+## Core Principles
 
-**面向普通 Mac 用户的空间清理、应用管理和日常维护工具，以 Mole CLI 为能力基础并提供完整的人性化操作。**
+1. **Stay thin.** Do not reimplement Mole's scanning, cleanup, uninstall, optimization, or safety logic in Rust or TypeScript. Call the bundled Mole CLI directly.
+2. **One-to-one mapping.**
+   - Read-only views (`src-tauri/src/mole.rs`): `mole uninstall --list`, `mole analyze --json`, `mole status --json`, `mole history --json`.
+   - Modifying tasks (`src-tauri/src/term.rs`): `mole clean`, `mole optimize`, `mole uninstall <apps...>` run in a real PTY (`portable-pty` + `xterm.js`) so Mole's own previews, confirmations, Trash routing, and `sudo` prompts work unchanged.
+   - Never auto-answer prompts, parse terminal text to drive deletions, or bypass Mole's safety checks.
+3. **Keep scope minimal.** Beyond the 5 Mole views, only keep: Mole operation history & Trash shortcut, manual DMG update check/download/SHA-512 verification (`src-tauri/src/update.rs`), and i18n (`zh-CN`, `en`, `ja`). Do not add databases, background daemons, menu bar apps, or extra feature modules unless explicitly requested.
+4. **No doc sprawl.** Keep code self-explanatory. Do not create spec/design doc trees for small changes.
+5. **Attribution & disclaimer.** Preserve the notice in README and Settings that MooMole is an unofficial learning/research project used at the user's own risk, and credit the official Mole product (`https://mole.fit/zh/` / `https://mole.fit/`).
+6. **Version sync.** Keep `version` identical in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
 
-**简单直观：让用户先看懂结果，知道下一步该做什么。**
+## Commands
 
-**首个对外可用版本必须包含真正的清理、应用卸载和系统维护执行。** 只读查看、审阅、模拟执行、隔离实验或全部跳过不满足该门槛。可以明确首批支持对象与不支持范围，但三个模块都须在实际发布 App 中走通用户选择、确认、真实执行、逐项结果、取消/中断及恢复边界的验收；不能以只读测试版替代首发目标。
-
-- 已有 Mole 能力沿用其语义和保护规则；个人文件整理、重复文件、恢复等扩展使用独立的结构化计划与原生实现，不因上游暂无对应入口而缩减已授权目标。
-- 界面优先展示结论、影响和下一步；技术来源、规则细项及诊断按需展开，避免让用户先阅读实现细节。
-- 使用紧凑的桌面工具布局：侧栏定位功能、顶部工具栏提供操作、内容区直接展示结果；不重复堆叠面包屑、页面大标题/副标题、英文装饰标签、宣传卡片与页脚。
-- 工具栏与内容区保持同色、形成连续工作区；侧栏使用独立底色和细边界明确区分。工具栏仅在页面滚动后显示底部分隔线。
-- 面包屑按实际用途取舍：保留空间分析中可点击、可跳转祖先目录的路径导航；避免只是重复页面名称的装饰性面包屑。
-- 简化表达不省略关键保护、未知、过期或不可执行状态，不把未发现限制表述成可安全清理。
-- 人性化扩展优先改善结果解释、逐项审阅、目录选择、保护、权限提示、任务控制、历史与恢复体验。
-- 开发缓存测量只是补充能力，不将产品缩减为独立缓存工具。
-- 不用解析终端文案来决定删除对象；修改操作应使用结构化计划、明确选择和执行前验证。
-
-## 自主开发与验收
-
-- 2026-11-01 用户要求清理临时产物并避免再次堆积：`local-artifacts/` 仅保留最近一次成功构建的交付物及校验报告，直接放在顶层，不为每轮生成长期保留的随机目录。默认 DMG 构建只留 DMG；需要 ZIP 时显式指定。只有用户要求安装包或本轮原生验收确实需要时才打包，不在每个功能节点重复留 App/ZIP/DMG。
-- 编译、实验、截图、下载副本和验收样例优先放系统临时目录，使用 `try/finally` 或自动析构清理；只保留精简、可替换的验证记录。结束工作前检查自己产生的临时文件；使用 `npm run clean:workspace -- --apply` 清理可再生成的项目缓存，不触碰源码、用户数据、当前交付物、运行中任务或必要工具链。未知挂载/占用先核对，不按名称强制卸载或结束用户程序。
-- 2026-11-01 用户进一步明确：不得在 `/Users/bob` 等 home 顶层或用户的下载、文稿等实际资料目录创建验收样例，包括 `MooMole-*-Acceptance-*`。使用自动回收的系统临时目录；确需账户内路径时使用项目内部受控临时目录，并在同次验收结束前清理。若功能范围不支持该位置，调整验收方案，不以在用户目录另建样例来规避。收尾须检查本次创建的项目外样例；通用清理脚本不得据目录名前缀扫描或批删 home 内容。
-
-- 2026-10-29 用户要求从粗到细渐进：先补齐各大功能的可用主流程，再统一深化体验与验收；不在单个模块反复打磨边角后才进入下一个大功能。必要保护、真实执行和基本验证仍须保留。
-
-- 每完成一个可验证的关键节点即进行本地 Git commit；保持阶段范围、验证结果和未完成边界清楚，不积攒多个阶段再提交。
-
-- 在已授权范围内，由代理自行完成构建、自动化测试、可操作的原生界面和自建样例验收，尽量不要求用户代操作。
-- 遇到锁屏或必须本人完成的系统授权，不绕过保护、不反复发起窗口或请求；先推进可以独立完成的工作，确实需要用户时集中说明具体操作及原因。
-
-## 技术与参考
-
-- 使用 React + Vite + TypeScript + Tauri + SQLite，以及适配 Mole CLI 所需技术。
-- 需求与界面参考见 `docs/guidance.md`；产品方向见 `docs/product-direction.md`。
-- README 和 App 保留学习研究用途、使用风险、上游致谢及 Mole 官方产品入口。
-
-## 免费分发与更新
-
-- 用户没有付费 Apple 开发者签名能力。Developer ID、Apple 公证、Mac App Store 或付费发布服务都不是当前正式发布的前置条件。
-- 默认采用免费分发：架构匹配的 DMG，通过 GitHub Releases 提供下载；Tauri 的 ad-hoc 签名与 Apple 身份认证/公证应明确区分。
-- 安装升级参考 `/Volumes/SanDisk-SSD-128G/IdeaProjects/MooTool/next/` 的 Electron 版：检查版本、下载 DMG、校验大小和 SHA-512、用户打开 DMG 并手动替换应用。
-- 保持本项目 Tauri 技术栈，用 Rust 实现对应能力；参考 Electron 的协议与交互，不引入 Electron 运行时。
-- 免费分发不等于无须验证：发布物仍需验证架构、嵌套可执行文件完整性、下载校验、首次打开和升级后数据/权限行为。
-- 不自动关闭 Gatekeeper、不移除系统安全属性、不静默替换运行中的应用；需要用户进行的系统确认应如实说明。
-- 特权操作必须在无付费证书前提下验证实现路线，不默认承诺依赖稳定 Developer ID 身份的常驻 helper。
-- 安装升级细节、参考证据和验收要求见 `docs/distribution.md`；发布待办见 `docs/release-roadmap.md`。
+- `npm run engine` (or `npm run engine -- --offline`): prepare `src-tauri/resources/mole`
+- `npm run build`: type-check and build frontend
+- `npm run desktop`: run Tauri app in dev mode
+- `npm run dmg`: build `.app` and `.dmg`
