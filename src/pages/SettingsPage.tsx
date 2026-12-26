@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { listen } from '@tauri-apps/api/event'
 import { Download, ExternalLink, RefreshCw } from 'lucide-react'
+import logo from '../logo.png'
 import {
   engineInfo,
   errorText,
@@ -137,7 +138,13 @@ export function SettingsPage() {
         </div>
 
         <div className="setting-group about">
-          <h2>{t('settings.about')}</h2>
+          <div className="about-head">
+            <img src={logo} alt="" />
+            <div>
+              <h2>MooMole</h2>
+              <div className="sub">{t('settings.about')}</div>
+            </div>
+          </div>
           <p>{t('settings.disclaimer')}</p>
           <p>
             {t('settings.thanks')}{' '}

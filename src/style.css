@@ -64,8 +64,24 @@ body,
 }
 
 .drag-bar {
-  height: 40px;
+  height: 36px;
   flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 10px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.brand img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
 }
 
 .spacer {
@@ -668,8 +684,21 @@ button.small {
   padding: 14px;
 }
 
+.about-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.about-head img {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+
 .about h2 {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 14px;
 }
 

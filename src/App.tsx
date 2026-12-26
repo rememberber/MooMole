@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Activity, HardDrive, History, PackageX, Settings, Sparkles, Wrench } from 'lucide-react'
+import logo from './logo.png'
 import { detectLang, I18n, translator, useI18n, type Key, type Lang } from './i18n'
 import { TaskProvider, useTask } from './task'
 import { AnalyzePage } from './pages/AnalyzePage'
@@ -32,6 +33,10 @@ function Shell() {
     <div className="shell">
       <aside className="sidebar">
         <div className="drag-bar" data-tauri-drag-region />
+        <div className="brand" data-tauri-drag-region>
+          <img src={logo} alt="" />
+          <span>MooMole</span>
+        </div>
         <NavList items={primary} current={nav} active={state.running ? state.owner : null} onSelect={setNav} />
         <div className="spacer" />
         <NavList items={secondary} current={nav} active={null} onSelect={setNav} />
