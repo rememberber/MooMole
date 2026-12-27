@@ -87,43 +87,18 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
-          shared-key: macos-${{ matrix.arch }}
+          shared-key: macos-release-v2-${{ matrix.arch }}
+          cache-workspace-crates: false
       - run: npm ci
-      - name: Test signed release tooling
-        run: node --test scripts/sign-update.test.mjs
+      - name: Test release tooling
+        run: npm test
       - name: Prepare Mole engine
         run: npm run engine
-      - name: Native update safety tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
-      - name: Build DMG
-        run: npm run dmg
-      - name: Stage release DMG
+      - name: Build and test release-mode installer once
         env:
-          VERSION: ${{ needs.validate.outputs.version }}
           ARCH: ${{ matrix.arch }}
-        run: |
-          mkdir -p release-assets
-          dmgs=(src-tauri/target/release/bundle/dmg/*.dmg)
-          if [ "${#dmgs[@]}" -ne 1 ] || [ ! -f "${dmgs[0]}" ]; then
-            echo "Expected exactly one DMG, found: ${dmgs[*]}"
-            exit 1
-          fi
-          name="MooMole-${VERSION}-mac-${ARCH}.dmg"
-          cp "${dmgs[0]}" "release-assets/${name}"
-          size=$(stat -f%z "release-assets/${name}")
-          sha512=$(shasum -a 512 "release-assets/${name}" | awk '{print $1}')
-          node --input-type=module -e '
-            import { writeFileSync } from "node:fs"
-            const [fileName, arch, size, sha512] = process.argv.slice(1)
-            writeFileSync(`release-assets/asset-${arch}.json`, JSON.stringify({
-              platform: "darwin",
-              architecture: arch,
-              packageType: "dmg",
-              fileName,
-              size: Number(size),
-              sha512,
-            }, null, 2))
-          ' "$name" "$ARCH" "$size" "$sha512"
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: npm run release:package -- --stage release-assets "$ARCH" "$VERSION" "$(git rev-parse HEAD)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: moomole-mac-${{ matrix.arch }}
@@ -182,23 +157,8 @@ jobs:
           gh release create "$TAG" --verify-tag --draft --title "MooMole $TAG" --notes-file release-assets/RELEASE-NOTES.md
           files=(release-assets/*.dmg release-assets/SHA512SUMS release-assets/restart-update.json release-assets/restart-update.json.sig)
           test "${#files[@]}" -eq 5
-          gh release upload "$TAG" "${files[@]}"
-          gh release view "$TAG" --json assets > release-assets/draft-assets.json
-          node --input-type=module <<'JS'
-          import { createHash } from 'node:crypto'
-          import { createReadStream } from 'node:fs'
-          import { readFile, stat } from 'node:fs/promises'
-          import { join } from 'node:path'
-          const release = JSON.parse(await readFile('release-assets/restart-update.json','utf8'))
-          const names = [...release.assets.map(a=>a.fileName),'SHA512SUMS','restart-update.json','restart-update.json.sig']
-          const assets = JSON.parse(await readFile('release-assets/draft-assets.json','utf8')).assets
-          if (assets.length!==names.length || new Set(assets.map(a=>a.name)).size!==names.length) throw Error('Incomplete draft')
-          for (const name of names) {
-            const a=assets.find(x=>x.name===name), file=join('release-assets',name), size=(await stat(file)).size
-            const h=createHash('sha256'); for await (const chunk of createReadStream(file)) h.update(chunk)
-            if (!a || a.size!==size || a.digest!=='sha256:'+h.digest('hex')) throw Error('Draft verification failed: '+name)
-          }
-          JS
+          draft_id=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" and .draft == true) | .id")
+          npm run release:upload -- "$draft_id" release-assets
           gh release edit "$TAG" --draft=false --latest
       - name: Switch to main only after public release
         run: |

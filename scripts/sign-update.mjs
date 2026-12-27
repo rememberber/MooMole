@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs'
 import { readFile, writeFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { verifyReceipt } from './release-candidate.mjs'
 
 export async function signRelease(directory, version, commit, notes, privateKey, pinnedHex) {
   if (!/^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/.test(version || '') ||
@@ -37,7 +38,10 @@ export async function signRelease(directory, version, commit, notes, privateKey,
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [directory, version, commit, notesFile] = process.argv.slice(2)
-  const key = createPrivateKey({key:Buffer.from(process.env.MOOMOLE_OTA_SIGNING_KEY_PKCS8_BASE64 || '', 'base64'),format:'der',type:'pkcs8'})
+  for (const arch of ['arm64','x64']) await verifyReceipt(directory,version,commit,arch)
+  const keyFile = process.env.MOOMOLE_LOCAL_SIGNING_KEY_FILE
+  if (keyFile && process.env.GITHUB_ACTIONS === 'true') throw Error('Local key file is only supported outside GitHub Actions')
+  const key = keyFile ? createPrivateKey(await readFile(keyFile)) : createPrivateKey({key:Buffer.from(process.env.MOOMOLE_OTA_SIGNING_KEY_PKCS8_BASE64 || '', 'base64'),format:'der',type:'pkcs8'})
   await signRelease(directory,version,commit,await readFile(notesFile,'utf8'),key,
     await readFile(new URL('../src-tauri/src/update-public-key.hex',import.meta.url),'utf8'))
   console.log('MooMole signed both exact native DMGs.')

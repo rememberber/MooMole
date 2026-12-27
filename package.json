@@ -1,7 +1,7 @@
 {
   "name": "moomole",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -11,8 +11,12 @@
     "desktop": "node scripts/tauri.mjs dev",
     "engine": "node scripts/engine.mjs",
     "dmg": "node scripts/tauri.mjs build",
-    "test": "node --test scripts/sign-update.test.mjs",
-    "test:native-update": "node scripts/test-restart-native.mjs"
+    "test": "node --test scripts/*.test.mjs",
+    "test:native-update": "node scripts/test-restart-native.mjs",
+    "release:package": "node scripts/prepare-release.mjs",
+    "release:upload": "node scripts/upload-release.mjs",
+    "release:collect": "node scripts/release-candidate.mjs",
+    "release:sign": "node scripts/sign-update.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.4",

@@ -43,3 +43,13 @@ Mole 清理、卸载、优化、扫描进行中禁止重启。助手等待旧应
 发行时 `scripts/sign-update.mjs` 对两种架构的最终 DMG 签名，所有草稿附件核验后方可公开；旧版本发现清单在公开后更新。默认在本地使用产品专用私钥签名，GitHub Actions 可手动构建指定架构而无需任何私钥。只有仓库管理员明确选择远程签名时，才配置 `MOOMOLE_SIGN_IN_ACTIONS=true` 变量及专用 Actions Secret `MOOMOLE_OTA_SIGNING_KEY_PKCS8_BASE64`（与内嵌公钥匹配的 PKCS#8 DER Base64）；禁止提交或跨产品复用私钥。
 
 `npm test` 运行签名测试；构建 DMG 后，Apple Silicon 可运行 `npm run test:native-update`，使用独立临时密钥、HOME 和无痕 WebKit 验证原生重启与失败回滚，不执行 Mole 操作。
+
+
+### 快速发行（默认本地签名）
+
+1. 对已提交的同一源码版本，在 GitHub Actions 的 **Release MooMole** 手动构建 Intel（`target=x64`），同时在 Apple Silicon 本机构建：`npm run engine && npm run release:package -- --stage release-assets arm64 VERSION COMMIT`。也可手动选择 `all` 并下载两个架构的候选包。构建脚本仅构建一次前端，以与 Tauri 一致的 macOS deployment target、release profile 和 custom-protocol 运行 Rust 测试，随后复用缓存打包、只读验证 DMG、架构及应用签名。
+2. 等候选 CI 成功后执行 `npm run release:collect -- RUN_ID x64 VERSION COMMIT release-assets`，严格检查同仓库、同提交、成功工作流、原始 ZIP SHA-256 及原生验收凭据，不再构建。若需 ARM 同样使用 `arm64`。无有效候选则重新构建，不复用旧版本安装包。
+3. 两种架构均核验后，本地创建并推送新标签；用 `MOOMOLE_LOCAL_SIGNING_KEY_FILE=/path/to/local-private.pem npm run release:sign -- release-assets VERSION COMMIT release-notes/VERSION.md` 本地签名。私钥不上传。进入此目录执行 `shasum -a 512 *.dmg > SHA512SUMS`。
+4. 创建未公开草稿后执行 `npm run release:upload -- DRAFT_ID release-assets`。脚本校验标签提交、签名清单及五项附件，并行上传、对已验证附件跳过、不确定结果先查询再重试，不覆盖或删除远端附件；如有未完成 starter 附件，人工确认后处理。所有 GitHub 附件大小和 SHA-256 一致后才手动公开并更新旧版发现清单。
+
+`npm run release:package`（不带 `--stage`）可本地验证未提交修改，不生成可签名候选凭据。候选构建和发布分离，正式标签无需等待再次打包。
