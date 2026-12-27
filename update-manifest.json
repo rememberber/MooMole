@@ -3,6 +3,31 @@
   "productId": "io.github.rememberber.moomole",
   "releases": [
     {
+      "version": "0.4.1",
+      "notes": "## 中文\n- 自动检查稳定版本、可选静默下载；完成后明确确认「重启并更新」。\n- MooMole 独立 Ed25519 签名绑定版本、产品、提交与两种架构 DMG，重新核对 SHA-512、大小、应用标识及原生代码签名。\n- 清理、卸载、优化或扫描中禁止重启。旧应用退出后安全替换，UI 就绪确认；失败且进程已退出时恢复旧应用，状态不确定时保留恢复文件。只清理已验证成功且过期的旧应用备份。\n- 不修改 Mole 的提示、确认、权限、操作历史或用户文件。0.4.0 及更早版本需先手动安装一次 0.4.1。\n\n## English\n- Automatic stable-release checks, optional background downloads and explicit Restart and Update.\n- Independent Ed25519 signature binds both architecture DMGs; verifies SHA-512, size, application identity and native code signature.\n- Updates never interrupt active Mole commands or scans. Keeps the previous application for recovery and cleans only confirmed expired backups.\n- Mole prompts, permissions, history and user files remain unchanged. Install 0.4.1 manually once when upgrading from older versions.\n\n## 日本語\n- 安定版の自動確認、バックグラウンドダウンロードと明示的な再起動更新に対応。\n- 独立 Ed25519 署名、SHA-512、アプリ識別子とコード署名を検証。\n- Mole の処理中は再起動しません。失敗時は旧アプリを保持し、確認済みの期限切れバックアップだけを整理します。\n- Mole の確認、権限、操作履歴とユーザーファイルは変更しません。旧版からは 0.4.1 を一度手動でインストールしてください。\n\nMooMole is an independent unofficial learning/research project, used at your own risk. Thanks to [Mole CLI](https://github.com/tw93/Mole) and the [official Mole product](https://mole.fit/).\n\n## Build verification\nThe Intel installer was built and tested by GitHub Actions; the Apple Silicon installer was rebuilt and verified locally from the identical application source tree. Both DMGs were mounted read-only and independently checked for product, version, architecture, native code signature, and bundled Mole engine. The signed release manifest was generated locally: no private signing key was uploaded to GitHub.\n",
+      "releaseUrl": "https://github.com/rememberber/MooMole/releases/tag/v0.4.1",
+      "assets": [
+        {
+          "platform": "darwin",
+          "architecture": "arm64",
+          "packageType": "dmg",
+          "fileName": "MooMole-0.4.1-mac-arm64.dmg",
+          "url": "https://github.com/rememberber/MooMole/releases/download/v0.4.1/MooMole-0.4.1-mac-arm64.dmg",
+          "size": 10780252,
+          "sha512": "69d72118184068b3e22e161bfe1dc2918a77f3798556b9e757bb32665d03d7f3571d475c76f0524b888cf2a94331833f84106d2a9b7de5dda183938ab7d39278"
+        },
+        {
+          "platform": "darwin",
+          "architecture": "x64",
+          "packageType": "dmg",
+          "fileName": "MooMole-0.4.1-mac-x64.dmg",
+          "url": "https://github.com/rememberber/MooMole/releases/download/v0.4.1/MooMole-0.4.1-mac-x64.dmg",
+          "size": 11418284,
+          "sha512": "135f6650defc554fd0c4e7ea740d452e4e503f847407903f5e96821f7d1ebd476658d21b9ec7e0d25371beaa3818ea4f118667769cb18250b8beb8d53fed7d57"
+        }
+      ]
+    },
+    {
       "version": "0.4.0",
       "notes": "## 中文\n\n- 全新重构为面向 macOS 的轻量桌面客户端，直接调用内置 Mole CLI 1.65.0，不再重复实现清理与安全规则。\n- 一对一映射 Mole 的 5 项核心功能：\n  - **清理** (`mole clean`)：支持先预览 (`--dry-run`) 再执行，内置真实终端实时展示 Mole 输出与交互确认。\n  - **卸载应用** (`mole uninstall`)：列出已安装应用，多选后调用 Mole 移至废纸篓并清理关联残留。\n  - **优化** (`mole optimize`)：支持预览与执行系统维护任务。\n  - **空间分析** (`mole analyze --json`)：按目录逐层查看磁盘占用，支持在 Finder 中定位。\n  - **系统状态** (`mole status --json`)：实时查看健康评分、CPU、内存、磁盘、网络、电池与进程占用。\n- 保留操作历史查看（`mole history --json`）与废纸篓快捷入口、手动 DMG 更新检查/下载/SHA-512 校验，以及简体中文 / English / 日本語 界面。\n- 新增侧栏与关于页品牌图标，修复清理与优化任务的 `dryRun` 参数反序列化问题。\n\n要求 macOS 14 或更新版本。Apple 芯片选 `arm64`，Intel 选 `x64`。安装包采用 ad-hoc 签名，首次打开如遇系统拦截，请参考 [Apple 安全说明](https://support.apple.com/zh-cn/102445)。\n\nMooMole 是独立的非官方学习研究项目，仅供学习和研究使用，由此产生的问题需要用户自行承担风险。感谢 [Mole CLI](https://github.com/tw93/Mole) 作者与贡献者，推荐使用 [Mole 官方产品](https://mole.fit/zh/)。\n\n## English\n\n- Rebuilt as a thin macOS desktop GUI around the bundled Mole CLI 1.65.0 without reimplementing Mole's cleanup or safety logic.\n- One-to-one mapping to Mole's 5 core views:\n  - **Clean** (`mole clean`): preview (`--dry-run`) or run in an embedded real PTY with Mole's own prompts and confirmations.\n  - **Uninstall** (`mole uninstall`): browse installed apps, select one or more, and move them and leftovers to Trash via Mole.\n  - **Optimize** (`mole optimize`): preview or run system maintenance tasks in the embedded terminal.\n  - **Analyze** (`mole analyze --json`): inspect disk usage folder by folder and reveal items in Finder.\n  - **Status** (`mole status --json`): view live health score, CPU, memory, disk, network, battery, and top processes.\n- Includes Mole operation history (`mole history --json`) with a Trash shortcut, manual DMG update check/download/SHA-512 verification, and `zh-CN` / `en` / `ja` localization.\n- Added sidebar and About logo, and fixed `dryRun` deserialization for clean and optimize tasks.\n\nRequires macOS 14 or later. Choose `arm64` for Apple Silicon or `x64` for Intel. Packages use ad-hoc signing; see [Apple's first-open guidance](https://support.apple.com/102445) if macOS blocks opening.\n\nMooMole is an independent, unofficial project for learning and research, used at your own risk. Thanks to the authors and contributors of [Mole CLI](https://github.com/tw93/Mole). See the [official Mole product](https://mole.fit/).\n\n## 日本語\n\n- 内蔵 Mole CLI 1.65.0 を直接呼び出す軽量な macOS デスクトップ GUI として全面的に再構築しました。\n- Mole の 5 つの主要機能に 1 対 1 で対応しています：\n  - **クリーンアップ** (`mole clean`)：プレビュー (`--dry-run`) および内蔵ターミナルでの実行・確認に対応。\n  - **アンインストール** (`mole uninstall`)：インストール済み App を選択し、Mole 経由でゴミ箱へ移動して関連ファイルを整理。\n  - **最適化** (`mole optimize`)：システムメンテナンスのプレビューと実行に対応。\n  - **容量分析** (`mole analyze --json`)：フォルダごとのディスク使用量を確認し、Finder で表示。\n  - **システム状態** (`mole status --json`)：ヘルススコア、CPU、メモリ、ディスク、ネットワーク、バッテリー、プロセスをリアルタイム表示。\n- 操作履歴（`mole history --json`）とゴミ箱へのショートカット、DMG の手動更新確認・ダウンロード・SHA-512 検証、日本語 / 简体中文 / English に対応。\n- サイドバーおよび「このアプリについて」にロゴを追加し、クリーンアップ／最適化の `dryRun` パラメータのデシリアライズ不具合を修正しました。\n\nmacOS 14 以降が必要です。Apple Silicon は `arm64`、Intel は `x64` を選択してください。パッケージは ad-hoc 署名です。初回起動がブロックされた場合は [Apple の案内](https://support.apple.com/ja-jp/102445)をご確認ください。\n\nMooMole は独立した非公式の学習・研究向けプロジェクトであり、自己責任でご利用ください。[Mole CLI](https://github.com/tw93/Mole) の作者と貢献者に感謝します。[Mole 公式製品](https://mole.fit/)もご覧ください。",
       "releaseUrl": "https://github.com/rememberber/MooMole/releases/tag/v0.4.0",
