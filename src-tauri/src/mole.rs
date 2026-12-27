@@ -26,7 +26,9 @@ pub fn engine_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/".into())
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/".into())
 }
 
 /// Read-only queries. Each maps to exactly one Mole command line.
@@ -81,7 +83,13 @@ fn kill_pid(pid: u32) {
 }
 
 #[tauri::command]
-pub async fn query(app: AppHandle, scans: State<'_, Scans>, query: Query) -> Result<Value, String> {
+pub async fn query(
+    app: AppHandle,
+    scans: State<'_, Scans>,
+    gate: State<'_, crate::operation_gate::OperationGate>,
+    query: Query,
+) -> Result<Value, String> {
+    let permit = gate.operation()?;
     let engine = engine_dir(&app)?;
     let args = query.args()?;
     let child = Command::new(engine.join("mole"))
@@ -102,7 +110,10 @@ pub async fn query(app: AppHandle, scans: State<'_, Scans>, query: Query) -> Res
         }
     }
     let pid = child.id();
-    let output = tauri::async_runtime::spawn_blocking(move || child.wait_with_output())
+    let output = tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        child.wait_with_output()
+    })
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())?;
@@ -150,13 +161,20 @@ pub fn reveal(path: String) -> Result<(), String> {
     if !path.starts_with('/') || !Path::new(&path).exists() {
         return Err("Path does not exist".into());
     }
-    Command::new("/usr/bin/open").arg("-R").arg(path).status().map_err(|e| e.to_string())?;
+    Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(path)
+        .status()
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 #[tauri::command]
 pub fn open_trash() -> Result<(), String> {
-    Command::new("/usr/bin/open").arg(home().join(".Trash")).status().map_err(|e| e.to_string())?;
+    Command::new("/usr/bin/open")
+        .arg(home().join(".Trash"))
+        .status()
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -165,6 +183,9 @@ pub fn open_link(url: String) -> Result<(), String> {
     if !url.starts_with("https://") {
         return Err("Only https links are allowed".into());
     }
-    Command::new("/usr/bin/open").arg(url).status().map_err(|e| e.to_string())?;
+    Command::new("/usr/bin/open")
+        .arg(url)
+        .status()
+        .map_err(|e| e.to_string())?;
     Ok(())
 }

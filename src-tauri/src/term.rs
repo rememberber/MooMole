@@ -12,7 +12,11 @@ use std::{
 use tauri::{AppHandle, Emitter, State};
 
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Task {
     Clean { dry_run: bool },
     Optimize { dry_run: bool },
@@ -21,7 +25,13 @@ pub enum Task {
 
 impl Task {
     fn args(&self) -> Result<Vec<String>, String> {
-        let flag = |dry: bool| if dry { vec!["--dry-run".to_string()] } else { vec![] };
+        let flag = |dry: bool| {
+            if dry {
+                vec!["--dry-run".to_string()]
+            } else {
+                vec![]
+            }
+        };
         Ok(match self {
             Task::Clean { dry_run } => [vec!["clean".into()], flag(*dry_run)].concat(),
             Task::Optimize { dry_run } => [vec!["optimize".into()], flag(*dry_run)].concat(),
@@ -29,7 +39,10 @@ impl Task {
                 if names.is_empty() {
                     return Err("No app selected".into());
                 }
-                if names.iter().any(|n| n.trim().is_empty() || n.starts_with('-')) {
+                if names
+                    .iter()
+                    .any(|n| n.trim().is_empty() || n.starts_with('-'))
+                {
                     return Err("Invalid app name".into());
                 }
                 [vec!["uninstall".to_string()], names.clone()].concat()
@@ -73,10 +86,12 @@ struct Exit {
 pub fn term_start(
     app: AppHandle,
     term: State<'_, Terminal>,
+    gate: State<'_, crate::operation_gate::OperationGate>,
     task: Task,
     cols: u16,
     rows: u16,
 ) -> Result<u64, String> {
+    let permit = gate.operation()?;
     let args = task.args()?;
     let engine = engine_dir(&app)?;
     let mut guard = term.session.lock().unwrap();
@@ -84,7 +99,12 @@ pub fn term_start(
         return Err("Another task is still running".into());
     }
     let pair = native_pty_system()
-        .openpty(PtySize { rows: rows.max(5), cols: cols.max(20), pixel_width: 0, pixel_height: 0 })
+        .openpty(PtySize {
+            rows: rows.max(5),
+            cols: cols.max(20),
+            pixel_width: 0,
+            pixel_height: 0,
+        })
         .map_err(|e| e.to_string())?;
     let mut cmd = CommandBuilder::new(engine.join("mole"));
     cmd.args(&args);
@@ -101,7 +121,12 @@ pub fn term_start(
         *next += 1;
         *next
     };
-    *guard = Some(Session { id, writer, master: pair.master, killer: child.clone_killer() });
+    *guard = Some(Session {
+        id,
+        writer,
+        master: pair.master,
+        killer: child.clone_killer(),
+    });
     drop(guard);
 
     let out = app.clone();
@@ -127,6 +152,7 @@ pub fn term_start(
 
     let sessions = term.session.clone();
     std::thread::spawn(move || {
+        let _permit = permit;
         let code = child.wait().ok().map(|s| s.exit_code());
         let mut guard = sessions.lock().unwrap();
         if guard.as_ref().map(|s| s.id) == Some(id) {
@@ -141,7 +167,9 @@ pub fn term_start(
 #[tauri::command]
 pub fn term_input(term: State<'_, Terminal>, data: String) -> Result<(), String> {
     if let Some(s) = term.session.lock().unwrap().as_mut() {
-        s.writer.write_all(data.as_bytes()).map_err(|e| e.to_string())?;
+        s.writer
+            .write_all(data.as_bytes())
+            .map_err(|e| e.to_string())?;
         s.writer.flush().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -150,7 +178,12 @@ pub fn term_input(term: State<'_, Terminal>, data: String) -> Result<(), String>
 #[tauri::command]
 pub fn term_resize(term: State<'_, Terminal>, cols: u16, rows: u16) {
     if let Some(s) = term.session.lock().unwrap().as_ref() {
-        let _ = s.master.resize(PtySize { rows: rows.max(5), cols: cols.max(20), pixel_width: 0, pixel_height: 0 });
+        let _ = s.master.resize(PtySize {
+            rows: rows.max(5),
+            cols: cols.max(20),
+            pixel_width: 0,
+            pixel_height: 0,
+        });
     }
 }
 

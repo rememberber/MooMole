@@ -3,6 +3,7 @@ import { Activity, HardDrive, History, PackageX, Settings, Sparkles, Wrench } fr
 import logo from './logo.png'
 import { detectLang, I18n, translator, useI18n, type Key, type Lang } from './i18n'
 import { TaskProvider, useTask } from './task'
+import { UpdateProvider, useUpdate } from './update'
 import { AnalyzePage } from './pages/AnalyzePage'
 import { CommandPage } from './pages/CommandPage'
 import { HistoryPage } from './pages/HistoryPage'
@@ -27,6 +28,7 @@ const secondary: { id: Nav; icon: ReactNode }[] = [
 
 function Shell() {
   const { state } = useTask()
+  const update = useUpdate()
   const [nav, setNav] = useState<Nav>('clean')
 
   return (
@@ -39,7 +41,7 @@ function Shell() {
         </div>
         <NavList items={primary} current={nav} active={state.running ? state.owner : null} onSelect={setNav} />
         <div className="spacer" />
-        <NavList items={secondary} current={nav} active={null} onSelect={setNav} />
+        <NavList items={secondary} current={nav} active={update.available || update.recovery ? "settings" : null} onSelect={setNav} />
       </aside>
       <main className="main">
         {nav === 'clean' && <CommandPage kind="clean" icon={<Sparkles size={38} />} extra="clean.whitelist" />}
@@ -120,7 +122,9 @@ export function App() {
   return (
     <I18n.Provider value={value}>
       <TaskProvider>
-        <Shell />
+        <UpdateProvider>
+          <Shell />
+        </UpdateProvider>
       </TaskProvider>
     </I18n.Provider>
   )

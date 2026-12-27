@@ -27,6 +27,9 @@ env:
 
 jobs:
   validate:
+    # Local signing is the default. A manually dispatched build needs no signing secrets.
+    # Repository administrators may explicitly opt into Actions signing separately.
+    if: github.event_name == 'workflow_dispatch' || vars.MOOMOLE_SIGN_IN_ACTIONS == 'true'
     name: Validate version
     runs-on: ubuntu-24.04
     outputs:
@@ -91,8 +94,12 @@ jobs:
           workspaces: src-tauri
           shared-key: macos-${{ matrix.arch }}
       - run: npm ci
+      - name: Test signed release tooling
+        run: node --test scripts/sign-update.test.mjs
       - name: Prepare Mole engine
         run: npm run engine
+      - name: Native update safety tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
       - name: Build DMG
         run: npm run dmg
       - name: Stage release DMG
@@ -133,7 +140,7 @@ jobs:
 
   release:
     name: Publish GitHub Release & update manifest
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && vars.MOOMOLE_SIGN_IN_ACTIONS == 'true'
     needs: [validate, build]
     runs-on: ubuntu-24.04
     permissions:
@@ -141,7 +148,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: main
+          ref: ${{ github.ref }}
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -162,14 +169,46 @@ jobs:
           else
             printf 'MooMole %s\n' "$TAG" > release-assets/RELEASE-NOTES.md
           fi
-      - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
-        with:
-          name: MooMole ${{ needs.validate.outputs.tag }}
-          body_path: release-assets/RELEASE-NOTES.md
-          fail_on_unmatched_files: true
-          files: |
-            release-assets/*.dmg
-            release-assets/SHA512SUMS
+      - name: Require and sign exact native release packages
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          MOOMOLE_OTA_SIGNING_KEY_PKCS8_BASE64: ${{ secrets.MOOMOLE_OTA_SIGNING_KEY_PKCS8_BASE64 }}
+        run: node scripts/sign-update.mjs release-assets "$VERSION" "$(git rev-parse HEAD)" release-assets/RELEASE-NOTES.md
+      - name: Publish verified archive set as stable release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.validate.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
+            echo "Release already exists; refusing overwrite"; exit 1
+          fi
+          gh release create "$TAG" --verify-tag --draft --title "MooMole $TAG" --notes-file release-assets/RELEASE-NOTES.md
+          files=(release-assets/*.dmg release-assets/SHA512SUMS release-assets/restart-update.json release-assets/restart-update.json.sig)
+          test "${#files[@]}" -eq 5
+          gh release upload "$TAG" "${files[@]}"
+          gh release view "$TAG" --json assets > release-assets/draft-assets.json
+          node --input-type=module <<'JS'
+          import { createHash } from 'node:crypto'
+          import { createReadStream } from 'node:fs'
+          import { readFile, stat } from 'node:fs/promises'
+          import { join } from 'node:path'
+          const release = JSON.parse(await readFile('release-assets/restart-update.json','utf8'))
+          const names = [...release.assets.map(a=>a.fileName),'SHA512SUMS','restart-update.json','restart-update.json.sig']
+          const assets = JSON.parse(await readFile('release-assets/draft-assets.json','utf8')).assets
+          if (assets.length!==names.length || new Set(assets.map(a=>a.name)).size!==names.length) throw Error('Incomplete draft')
+          for (const name of names) {
+            const a=assets.find(x=>x.name===name), file=join('release-assets',name), size=(await stat(file)).size
+            const h=createHash('sha256'); for await (const chunk of createReadStream(file)) h.update(chunk)
+            if (!a || a.size!==size || a.digest!=='sha256:'+h.digest('hex')) throw Error('Draft verification failed: '+name)
+          }
+          JS
+          gh release edit "$TAG" --draft=false --latest
+      - name: Switch to main only after public release
+        run: |
+          git fetch origin main
+          git switch -C main origin/main
       - name: Update update-manifest.json on main
         env:
           VERSION: ${{ needs.validate.outputs.version }}
@@ -182,13 +221,9 @@ jobs:
           const tag = process.env.TAG
           const repo = process.env.REPO
           const notes = readFileSync('release-assets/RELEASE-NOTES.md', 'utf8').trim()
-          const assets = ['arm64', 'x64'].map((arch) => {
-            const meta = JSON.parse(readFileSync(`release-assets/asset-${arch}.json`, 'utf8'))
-            return {
-              ...meta,
-              url: `https://github.com/${repo}/releases/download/${tag}/${meta.fileName}`,
-            }
-          })
+          const signed = JSON.parse(readFileSync('release-assets/restart-update.json','utf8'))
+          if (signed.version !== version || signed.repository !== repo || signed.tag !== tag || signed.assets.length !== 2) throw new Error('Signed discovery entry mismatch')
+          const assets = signed.assets
           const manifest = JSON.parse(readFileSync('update-manifest.json', 'utf8'))
           const entry = {
             version,

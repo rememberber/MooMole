@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
-import { listen } from '@tauri-apps/api/event'
 import { Download, ExternalLink, RefreshCw } from 'lucide-react'
 import logo from '../logo.png'
 import {
   engineInfo,
-  errorText,
   formatBytes,
   openLink,
-  updateCheck,
-  updateDownload,
-  updateInstall,
-  type Update,
 } from '../api'
 import { officialUrl, useI18n, type Lang } from '../i18n'
-import { Page } from '../ui'
+import { Modal, Page } from '../ui'
+import { useTask } from '../task'
+import { useUpdate } from '../update'
 
 const RELEASES = 'https://github.com/rememberber/MooMole/releases'
 
@@ -22,62 +18,15 @@ export function SettingsPage() {
   const { lang, setLang, t } = useI18n()
   const [appVer, setAppVer] = useState('')
   const [engineVer, setEngineVer] = useState<string | null>(null)
-  const [checking, setChecking] = useState(false)
-  const [checked, setChecked] = useState(false)
-  const [available, setAvailable] = useState<Update | null>(null)
-  const [progress, setProgress] = useState<number | null>(null)
-  const [ready, setReady] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { state: task } = useTask()
+  const { checking, checked, available, progress, ready, installing, error, recovery,
+    autoCheck, autoDownload, setAutoCheck, setAutoDownload, check, download, install } = useUpdate()
+  const [confirmRestart, setConfirmRestart] = useState(false)
 
   useEffect(() => {
     getVersion().then(setAppVer).catch(() => {})
-    engineInfo()
-      .then((i) => setEngineVer(i.version))
-      .catch(() => {})
-    const off = listen<[number, number]>('update-progress', (e) => {
-      const [done, total] = e.payload
-      setProgress(total > 0 ? Math.round((done / total) * 100) : 0)
-    })
-    return () => {
-      off.then((fn) => fn())
-    }
+    engineInfo().then((i) => setEngineVer(i.version)).catch(() => {})
   }, [])
-
-  const check = async () => {
-    setChecking(true)
-    setError(null)
-    setReady(false)
-    try {
-      setAvailable(await updateCheck())
-      setChecked(true)
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setChecking(false)
-    }
-  }
-
-  const download = async () => {
-    setError(null)
-    setProgress(0)
-    try {
-      await updateDownload()
-      setReady(true)
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setProgress(null)
-    }
-  }
-
-  const install = async () => {
-    setError(null)
-    try {
-      await updateInstall()
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
 
   return (
     <Page title={t('nav.settings')}>
@@ -103,6 +52,14 @@ export function SettingsPage() {
 
         <div className="setting-group">
           <div className="setting-row">
+            <label htmlFor="auto-check">{t('settings.autoCheck')}</label>
+            <input id="auto-check" type="checkbox" checked={autoCheck} onChange={(e) => setAutoCheck(e.target.checked)} />
+          </div>
+          <div className="setting-row">
+            <label htmlFor="auto-download">{t('settings.autoDownload')}</label>
+            <input id="auto-download" type="checkbox" checked={autoDownload} onChange={(e) => setAutoDownload(e.target.checked)} />
+          </div>
+          <div className="setting-row">
             <span>
               {available
                 ? t('settings.available', { v: available.version })
@@ -111,12 +68,12 @@ export function SettingsPage() {
                   : t('settings.update')}
             </span>
             <div className="row-actions">
-              {ready ? (
-                <button className="primary" onClick={install}>
-                  {t('settings.install')}
+              {ready && available?.autoInstall ? (
+                <button className="primary" disabled={checking || installing || task.running} onClick={() => setConfirmRestart(true)}>
+                  {installing ? t('settings.preparing') : t('settings.install')}
                 </button>
-              ) : available ? (
-                <button className="primary" disabled={progress != null} onClick={download}>
+              ) : available?.autoInstall ? (
+                <button className="primary" disabled={checking || progress != null || installing} onClick={download}>
                   <Download size={14} />{' '}
                   {progress != null
                     ? t('settings.downloading', { p: progress })
@@ -133,8 +90,11 @@ export function SettingsPage() {
               </button>
             </div>
           </div>
-          {ready && <p className="setting-note">{t('settings.installHint')}</p>}
+          {ready && available?.autoInstall && <p className="setting-note">{t('settings.installHint')}</p>}
+          {available && !available.autoInstall && <p className="setting-note">{t('settings.manualHint')}</p>}
+          {task.running && ready && <p className="setting-note">{t('common.busy')}</p>}
           {error && <p className="setting-note error">{error}</p>}
+          {recovery && <p className="setting-note error">{recovery}</p>}
         </div>
 
         <div className="setting-group about">
@@ -160,6 +120,13 @@ export function SettingsPage() {
           </p>
         </div>
       </div>
+      {confirmRestart && (
+        <Modal title={t('settings.install')} confirm={t('settings.install')}
+          onConfirm={() => { setConfirmRestart(false); void install() }}
+          onCancel={() => setConfirmRestart(false)}>
+          <p>{t('settings.confirmRestart')}</p>
+        </Modal>
+      )}
     </Page>
   )
 }

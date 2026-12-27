@@ -66,12 +66,16 @@ export interface Update {
   version: string
   notes: string
   releaseUrl: string
-  asset: { fileName: string; size: number }
+  autoInstall: boolean
+  asset: { fileName: string; size: number; sha512: string }
 }
 
 export const updateCheck = () => invoke<Update | null>('update_check')
 export const updateDownload = () => invoke<string>('update_download')
 export const updateInstall = () => invoke<void>('update_install')
+export const updateReady = () => invoke<void>('update_ready')
+export const updateMaintenance = () => invoke<void>('update_maintenance')
+export const updateRecoveryNotice = () => invoke<string | null>('update_recovery_notice')
 
 export function formatBytes(bytes: number | undefined | null): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '--'
