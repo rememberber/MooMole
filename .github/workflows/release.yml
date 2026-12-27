@@ -1,0 +1,211 @@
+name: Release MooMole
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Build installers only (does not publish)
+        required: true
+        default: all
+        type: choice
+        options: [all, arm64, x64]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24.21.0'
+  GO_VERSION: '1.26.0'
+  RUSTUP_TOOLCHAIN: '1.99.0'
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  validate:
+    name: Validate version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Check version sync
+        id: ver
+        env:
+          REF_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync, readFileSync } from 'node:fs'
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8')).version
+          const tauri = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).version
+          const cargo = readFileSync('src-tauri/Cargo.toml', 'utf8').match(/^version\s*=\s*"([^"]+)"/m)?.[1]
+          if (!pkg || pkg !== tauri || pkg !== cargo) {
+            throw new Error(`Version mismatch: package.json=${pkg}, tauri.conf.json=${tauri}, Cargo.toml=${cargo}`)
+          }
+          const tag = process.env.REF_NAME || `v${pkg}`
+          if (tag !== `v${pkg}`) {
+            throw new Error(`Tag ${tag} does not match version v${pkg}`)
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, `version=${pkg}\ntag=${tag}\n`)
+          JS
+
+  build:
+    name: Build macOS ${{ matrix.arch }}
+    needs: validate
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.target != 'all' && format('["{0}"]', inputs.target) || '["arm64","x64"]') }}
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal && rustup default "$RUSTUP_TOOLCHAIN"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: macos-${{ matrix.arch }}
+      - run: npm ci
+      - name: Prepare Mole engine
+        run: npm run engine
+      - name: Build DMG
+        run: npm run dmg
+      - name: Stage release DMG
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p release-assets
+          dmgs=(src-tauri/target/release/bundle/dmg/*.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ] || [ ! -f "${dmgs[0]}" ]; then
+            echo "Expected exactly one DMG, found: ${dmgs[*]}"
+            exit 1
+          fi
+          name="MooMole-${VERSION}-mac-${ARCH}.dmg"
+          cp "${dmgs[0]}" "release-assets/${name}"
+          size=$(stat -f%z "release-assets/${name}")
+          sha512=$(shasum -a 512 "release-assets/${name}" | awk '{print $1}')
+          node --input-type=module -e '
+            import { writeFileSync } from "node:fs"
+            const [fileName, arch, size, sha512] = process.argv.slice(1)
+            writeFileSync(`release-assets/asset-${arch}.json`, JSON.stringify({
+              platform: "darwin",
+              architecture: arch,
+              packageType: "dmg",
+              fileName,
+              size: Number(size),
+              sha512,
+            }, null, 2))
+          ' "$name" "$ARCH" "$size" "$sha512"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: moomole-mac-${{ matrix.arch }}
+          path: release-assets/*
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release & update manifest
+    if: github.event_name == 'push'
+    needs: [validate, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: moomole-mac-*
+          path: release-assets
+          merge-multiple: true
+      - name: Prepare checksums and release notes
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          (cd release-assets && sha512sum *.dmg > SHA512SUMS)
+          if [ -f "release-notes/${VERSION}.md" ]; then
+            cp "release-notes/${VERSION}.md" release-assets/RELEASE-NOTES.md
+          else
+            printf 'MooMole %s\n' "$TAG" > release-assets/RELEASE-NOTES.md
+          fi
+      - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
+        with:
+          name: MooMole ${{ needs.validate.outputs.tag }}
+          body_path: release-assets/RELEASE-NOTES.md
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/*.dmg
+            release-assets/SHA512SUMS
+      - name: Update update-manifest.json on main
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const version = process.env.VERSION
+          const tag = process.env.TAG
+          const repo = process.env.REPO
+          const notes = readFileSync('release-assets/RELEASE-NOTES.md', 'utf8').trim()
+          const assets = ['arm64', 'x64'].map((arch) => {
+            const meta = JSON.parse(readFileSync(`release-assets/asset-${arch}.json`, 'utf8'))
+            return {
+              ...meta,
+              url: `https://github.com/${repo}/releases/download/${tag}/${meta.fileName}`,
+            }
+          })
+          const manifest = JSON.parse(readFileSync('update-manifest.json', 'utf8'))
+          const entry = {
+            version,
+            notes,
+            releaseUrl: `https://github.com/${repo}/releases/tag/${tag}`,
+            assets,
+          }
+          manifest.releases = [entry, ...manifest.releases.filter((r) => r.version !== version)]
+          writeFileSync('update-manifest.json', JSON.stringify(manifest, null, 2) + '\n')
+          JS
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add update-manifest.json
+          if git diff --staged --quiet; then
+            echo "update-manifest.json is already up to date"
+            exit 0
+          fi
+          git commit -m "chore: publish ${TAG} update metadata"
+          git pull --rebase origin main
+          git push origin main
