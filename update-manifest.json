@@ -3,6 +3,31 @@
   "productId": "io.github.rememberber.moomole",
   "releases": [
     {
+      "version": "0.6.0",
+      "notes": "## MooMole 0.6.0\n\n全面完善原生风格交互、任务安全、空间分析、系统状态、历史及更新体验。\n\n- 清理、优化及卸载优先执行预览；实际操作前明确复核；白名单交给内置 Mole 原生界面管理。\n- 卸载选择按应用身份核对，隐藏选择及名称冲突有明确提示；保留 Mole 自身原生交互确认与废纸篓规则。\n- 任务状态、终端会话、停止及退出保护统一管理；可折叠侧栏、键盘焦点和简体中文/英文/日文界面完善。\n- 空间分析增强目录导航、取消、扫描结果状态、筛选与占比；状态页面展示所有磁盘及更多内置引擎的有效指标。\n- 历史记录、更新版本日志、下载重试和恢复提示更清晰。\n- 新增独立 Mole CLI 管理：查询本机、内置与上游版本，确认后通过官方 Homebrew/已安装 CLI 自更新，内置签名引擎不受影响。\n- 扩充自动化回归与发行验证。继续保持轻量、纯本地、无守护进程，独立更新签名和回滚机制保持有效。\n\nMooMole 是非官方项目；所有系统文件操作仍交由 Mole 原生 CLI 执行。请核对范围后操作并备份重要数据。\n",
+      "releaseUrl": "https://github.com/rememberber/MooMole/releases/tag/v0.6.0",
+      "assets": [
+        {
+          "platform": "darwin",
+          "architecture": "arm64",
+          "packageType": "dmg",
+          "fileName": "MooMole-0.6.0-mac-arm64.dmg",
+          "url": "https://github.com/rememberber/MooMole/releases/download/v0.6.0/MooMole-0.6.0-mac-arm64.dmg",
+          "size": 11000120,
+          "sha512": "ae06b151d829096436bccd013f1d884545cf3544a606685b9b3b047ceab7dbbc21cb0e0f3e6cfa7b1d9e09a2f44eb19cccac7e8b8971a9ed4f12a0ff6fc8dfbd"
+        },
+        {
+          "platform": "darwin",
+          "architecture": "x64",
+          "packageType": "dmg",
+          "fileName": "MooMole-0.6.0-mac-x64.dmg",
+          "url": "https://github.com/rememberber/MooMole/releases/download/v0.6.0/MooMole-0.6.0-mac-x64.dmg",
+          "size": 11631889,
+          "sha512": "9c1b70daa135e3baecc6e734dbbb99652b21b576795c1d39e1efd1f614fde6435a5724f836b8b00da7a20cc41650db6d02383229232fce95b9fdcef2b46760d0"
+        }
+      ]
+    },
+    {
       "version": "0.4.2",
       "notes": "## MooMole 0.4.2\n\n- 优化发布构建流程，Rust 原生安全测试与正式打包复用 release 编译依赖，前端仅构建一次。\n- Apple Silicon 和 Intel 安装包支持并行候选构建，绑定源码提交和原生验收凭据，验证后直接复用。\n- 发布附件并行传输，支持校验已上传文件及安全重试。\n- 保留独立 Ed25519 签名、DMG 完整性校验、重启更新与失败回滚机制；默认本地签名，不上传签名私钥。\n\n本版主要为工程和更新发布可靠性优化，不改变 Mole 的清理、卸载、优化行为。\n",
       "releaseUrl": "https://github.com/rememberber/MooMole/releases/tag/v0.4.2",
