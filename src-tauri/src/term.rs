@@ -12,7 +12,7 @@ use std::{
 use tauri::{AppHandle, Emitter, State};
 
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Task {
     Clean { dry_run: bool },
     Optimize { dry_run: bool },
