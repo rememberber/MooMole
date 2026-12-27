@@ -9,10 +9,25 @@ export type Query =
 export type Task =
   | { kind: 'clean'; dryRun: boolean }
   | { kind: 'optimize'; dryRun: boolean }
-  | { kind: 'uninstall'; names: string[] }
+  | { kind: 'uninstall'; apps: UninstallIdentity[]; dryRun: boolean }
+  | { kind: 'uninstallInteractive'; dryRun: boolean }
+  | { kind: 'whitelist'; target: 'clean' | 'optimize' }
+  | { kind: 'moleCliManage'; request: CliManageRequest }
+
+export type CliManager = 'homebrew' | 'script' | 'unknown'
+export interface CliInstallation { path: string; version: string | null; manager: CliManager; canUpdate: boolean }
+export interface LocalCli { installations: CliInstallation[]; brewPath: string | null }
+export interface LatestCli { version: string | null; releaseUrl: string | null; brewVersion: string | null; releaseError: string | null; brewError: string | null }
+export interface CliManageRequest { action: 'install' | 'update'; manager: 'homebrew' | 'script'; path: string; version: string | null }
+export const moleCliLocal = () => invoke<LocalCli>('mole_cli_local')
+export const moleCliLatest = () => invoke<LatestCli>('mole_cli_latest')
+
+export interface UninstallIdentity { name: string; path: string; bundleId: string; uninstallName: string }
 
 export const query = <T>(q: Query) => invoke<T>('query', { query: q })
 export const cancelScan = () => invoke<void>('cancel_scan')
+export const chooseDirectory = (prompt: string) => invoke<string | null>('choose_directory', { prompt })
+export const operationBusy = () => invoke<boolean>('operation_busy')
 export const reveal = (path: string) => invoke<void>('reveal', { path })
 export const openTrash = () => invoke<void>('open_trash')
 export const openLink = (url: string) => invoke<void>('open_link', { url })

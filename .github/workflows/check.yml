@@ -18,5 +18,13 @@ jobs:
           node-version: '24.21.0'
           cache: npm
       - run: npm ci
+      - name: Audit locked npm dependencies
+        run: npm audit --audit-level=high
+      - name: Report locked Rust dependency advisories (all target platforms)
+        timeout-minutes: 2
+        continue-on-error: true
+        run: npm run audit:rust
       - run: npm test
-      - run: npm run build
+      - name: Set up browser fixture tests
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:ui

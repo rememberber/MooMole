@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 use std::{
     fs::{self, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     sync::{
@@ -21,6 +21,7 @@ const API: &str = "https://api.github.com/repos/rememberber/MooMole/releases/lat
 const DOMAIN: &[u8] = b"moomole-restart-update-v1\n";
 const MAX_PACKAGE: u64 = 1024 * 1024 * 1024;
 const MAX_MANIFEST: usize = 128 * 1024;
+const NETWORK_ATTEMPTS: usize = 3;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -216,6 +217,7 @@ fn client() -> Result<reqwest::Client, String> {
         .user_agent(concat!("MooMole/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(30))
         .timeout(Duration::from_secs(180))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() < 6 && allowed_url(attempt.url()) {
@@ -227,27 +229,268 @@ fn client() -> Result<reqwest::Client, String> {
         .build()
         .map_err(err)
 }
-async fn response(client: &reqwest::Client, url: &str) -> Result<reqwest::Response, String> {
-    if !allowed_url(&reqwest::Url::parse(url).map_err(err)?) {
-        return Err("Untrusted update URL".into());
-    }
-    client
-        .get(url)
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(err)
+
+/// Do not expose credential-bearing CDN redirect URLs in network diagnostics.
+#[derive(Debug)]
+struct TransferError {
+    message: String,
+    transient: bool,
 }
-async fn bounded(client: &reqwest::Client, url: &str, max: usize) -> Result<Vec<u8>, String> {
-    let mut r = response(client, url).await?;
+impl TransferError {
+    fn fatal(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            transient: false,
+        }
+    }
+    fn transient(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            transient: true,
+        }
+    }
+    fn network(e: reqwest::Error) -> Self {
+        // Never retry a redirect policy rejection, an invalid HTTP request, or a
+        // non-network validation failure. A broken transport/body may recover.
+        let transient = !e.is_redirect() && (e.is_timeout() || e.is_connect() || e.is_body());
+        Self {
+            transient,
+            message: err(e.without_url()),
+        }
+    }
+    fn status(status: reqwest::StatusCode) -> Self {
+        let transient = matches!(status.as_u16(), 408 | 429 | 500 | 502 | 503 | 504);
+        Self {
+            transient,
+            message: format!("Update server returned HTTP {}", status.as_u16()),
+        }
+    }
+}
+async fn retry_pause(attempt: usize) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        std::thread::sleep(Duration::from_secs(attempt as u64));
+    })
+    .await;
+}
+fn request(client: &reqwest::Client, url: &str) -> Result<reqwest::RequestBuilder, TransferError> {
+    if !allowed_url(
+        &reqwest::Url::parse(url).map_err(|_| TransferError::fatal("Invalid update URL"))?,
+    ) {
+        return Err(TransferError::fatal("Untrusted update URL"));
+    }
+    Ok(client
+        .get(url)
+        .header(reqwest::header::ACCEPT_ENCODING, "identity"))
+}
+async fn checked_response(
+    request: reqwest::RequestBuilder,
+) -> Result<reqwest::Response, TransferError> {
+    let r = request.send().await.map_err(TransferError::network)?;
+    if !allowed_url(r.url()) {
+        return Err(TransferError::fatal("Untrusted update response URL"));
+    }
+    if !r.status().is_success() {
+        return Err(TransferError::status(r.status()));
+    }
+    Ok(r)
+}
+fn require_identity(headers: &reqwest::header::HeaderMap) -> Result<(), TransferError> {
+    if headers
+        .get(reqwest::header::CONTENT_ENCODING)
+        .is_some_and(|value| value.as_bytes() != b"identity")
+    {
+        return Err(TransferError::fatal("Unexpected update content encoding"));
+    }
+    Ok(())
+}
+async fn metadata_attempt(
+    client: &reqwest::Client,
+    url: &str,
+    max: usize,
+) -> Result<Vec<u8>, TransferError> {
+    let mut r = checked_response(request(client, url)?.timeout(Duration::from_secs(30))).await?;
+    if r.status() != reqwest::StatusCode::OK {
+        return Err(TransferError::fatal("Unexpected update metadata response"));
+    }
+    require_identity(r.headers())?;
+    if r.content_length().is_some_and(|length| length > max as u64) {
+        return Err(TransferError::fatal("Update metadata exceeds size limit"));
+    }
     let mut bytes = Vec::new();
-    while let Some(chunk) = r.chunk().await.map_err(err)? {
+    while let Some(chunk) = r.chunk().await.map_err(TransferError::network)? {
         if chunk.len() > max.saturating_sub(bytes.len()) {
-            return Err("Update metadata exceeds size limit".into());
+            return Err(TransferError::fatal("Update metadata exceeds size limit"));
         }
         bytes.extend(chunk);
     }
     Ok(bytes)
+}
+async fn bounded(client: &reqwest::Client, url: &str, max: usize) -> Result<Vec<u8>, String> {
+    for attempt in 1..=NETWORK_ATTEMPTS {
+        match metadata_attempt(client, url, max).await {
+            Ok(bytes) => return Ok(bytes),
+            Err(e) if e.transient && attempt < NETWORK_ATTEMPTS => retry_pause(attempt).await,
+            Err(e) => return Err(e.message),
+        }
+    }
+    unreachable!("bounded metadata attempts")
+}
+
+fn strong_etag(headers: &reqwest::header::HeaderMap) -> Option<reqwest::header::HeaderValue> {
+    let value = headers.get(reqwest::header::ETAG)?;
+    let tag = value.as_bytes();
+    // Only a strong validator can authorize resuming a partially received
+    // representation. Weak and malformed tags force a fresh download.
+    (tag.len() >= 2
+        && tag[0] == b'"'
+        && tag[tag.len() - 1] == b'"'
+        && tag[1..tag.len() - 1]
+            .iter()
+            .all(|b| *b == 0x21 || (0x23..=0x7e).contains(b)))
+    .then(|| value.clone())
+}
+#[derive(Debug, PartialEq, Eq)]
+enum BodyMode {
+    StartOver,
+    Append,
+}
+fn package_response_mode(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    length: Option<u64>,
+    size: u64,
+    offset: u64,
+    validator: Option<&reqwest::header::HeaderValue>,
+) -> Result<BodyMode, TransferError> {
+    require_identity(headers)?;
+    if status == reqwest::StatusCode::OK {
+        if length.is_some_and(|n| n != size) || headers.contains_key(reqwest::header::CONTENT_RANGE)
+        {
+            return Err(TransferError::fatal(
+                "Update size does not match signed manifest",
+            ));
+        }
+        // A server may ignore Range, or If-Range may intentionally return a
+        // new full representation. In either case discard the previous bytes.
+        return Ok(BodyMode::StartOver);
+    }
+    if status != reqwest::StatusCode::PARTIAL_CONTENT || offset == 0 || offset >= size {
+        return Err(TransferError::fatal("Unexpected update package response"));
+    }
+    if validator.is_none() || strong_etag(headers).as_ref() != validator {
+        return Err(TransferError::fatal(
+            "Update resume validator does not match",
+        ));
+    }
+    let expected = format!("bytes {}-{}/{}", offset, size - 1, size);
+    if headers
+        .get(reqwest::header::CONTENT_RANGE)
+        .and_then(|v| v.to_str().ok())
+        != Some(expected.as_str())
+        || length.is_some_and(|n| n != size - offset)
+    {
+        return Err(TransferError::fatal(
+            "Update resume range does not match signed size",
+        ));
+    }
+    Ok(BodyMode::Append)
+}
+
+struct PartialTransfer {
+    received: u64,
+    hash: Sha512,
+    validator: Option<reqwest::header::HeaderValue>,
+}
+impl Default for PartialTransfer {
+    fn default() -> Self {
+        Self {
+            received: 0,
+            hash: Sha512::new(),
+            validator: None,
+        }
+    }
+}
+async fn package_attempt(
+    client: &reqwest::Client,
+    asset: &Asset,
+    file: &mut fs::File,
+    partial: &mut PartialTransfer,
+    progress: &impl Fn(u64),
+) -> Result<(), TransferError> {
+    let offset = if partial.validator.is_some() && partial.received < asset.size {
+        partial.received
+    } else {
+        0
+    };
+    let mut req = request(client, &asset.url)?;
+    if offset > 0 {
+        req = req
+            .header(reqwest::header::RANGE, format!("bytes={offset}-"))
+            .header(
+                reqwest::header::IF_RANGE,
+                partial.validator.as_ref().unwrap().clone(),
+            );
+    }
+    let mut r = checked_response(req).await?;
+    let mode = package_response_mode(
+        r.status(),
+        r.headers(),
+        r.content_length(),
+        asset.size,
+        offset,
+        partial.validator.as_ref(),
+    )?;
+    if mode == BodyMode::StartOver {
+        file.set_len(0).map_err(|e| TransferError::fatal(err(e)))?;
+        file.seek(SeekFrom::Start(0))
+            .map_err(|e| TransferError::fatal(err(e)))?;
+        *partial = PartialTransfer::default();
+        partial.validator = strong_etag(r.headers());
+        progress(0);
+    }
+    while let Some(chunk) = r.chunk().await.map_err(TransferError::network)? {
+        let received = partial
+            .received
+            .checked_add(chunk.len() as u64)
+            .ok_or_else(|| TransferError::fatal("Invalid package length"))?;
+        if received > asset.size {
+            return Err(TransferError::fatal(
+                "Downloaded package exceeds signed size",
+            ));
+        }
+        file.write_all(&chunk)
+            .map_err(|e| TransferError::fatal(err(e)))?;
+        partial.hash.update(&chunk);
+        partial.received = received;
+        progress(received);
+    }
+    if partial.received < asset.size {
+        return Err(TransferError::transient(
+            "Update download ended before the signed size",
+        ));
+    }
+    if hex::encode(partial.hash.clone().finalize()) != asset.sha512 {
+        return Err(TransferError::fatal(
+            "Downloaded package does not match signature-bound SHA-512",
+        ));
+    }
+    Ok(())
+}
+async fn download_verified(
+    client: &reqwest::Client,
+    asset: &Asset,
+    file: &mut fs::File,
+    progress: impl Fn(u64),
+) -> Result<(), String> {
+    let mut partial = PartialTransfer::default();
+    for attempt in 1..=NETWORK_ATTEMPTS {
+        match package_attempt(client, asset, file, &mut partial, &progress).await {
+            Ok(()) => return Ok(()),
+            Err(e) if e.transient && attempt < NETWORK_ATTEMPTS => retry_pause(attempt).await,
+            Err(e) => return Err(e.message),
+        }
+    }
+    unreachable!("bounded package attempts")
 }
 #[derive(Deserialize)]
 struct Latest {
@@ -453,26 +696,15 @@ pub async fn update_download(
         .open(&part)
         .map_err(err)?;
     let result = async {
-        let mut r = response(&client()?, &asset.url).await?;
-        let mut h = Sha512::new();
-        let mut received = 0u64;
-        while let Some(chunk) = r.chunk().await.map_err(err)? {
-            received = received
-                .checked_add(chunk.len() as u64)
-                .ok_or("Invalid package length")?;
-            if received > asset.size {
-                return Err("Downloaded package exceeds signed size".into());
-            }
-            h.update(&chunk);
-            file.write_all(&chunk).map_err(err)?;
+        let client = client()?;
+        download_verified(&client, &asset, &mut file, |received| {
             let _ = app.emit("update-progress", (received, asset.size));
-        }
-        if received != asset.size || hex::encode(h.finalize()) != asset.sha512 {
-            return Err(
-                "Downloaded package does not match signature-bound size and SHA-512".into(),
-            );
-        }
+        })
+        .await?;
         file.sync_all().map_err(err)?;
+        // Revalidate the actual on-disk bytes before publishing a ready cache.
+        // Mole may have cleared cache files while the download was in flight.
+        validate_file(&part, &asset)?;
         fs::rename(&part, &target).map_err(err)?;
         Ok::<(), String>(())
     }
@@ -515,7 +747,8 @@ pub async fn update_install(
         if checked.asset != verified.available.asset {
             return Err("Update selection changed".into());
         }
-        validate_file(&path, &checked.asset)?;
+        validate_file(&path, &checked.asset)
+            .map_err(|e| format!("Update package is no longer usable: {e}"))?;
         let mut plan = crate::mac_update::prepare(&path, &verified, &current)?;
         plan.launch()?;
         std::mem::forget(permit);
@@ -628,6 +861,93 @@ mod tests {
         fs::write(&path, b"abd").unwrap();
         assert!(validate_file(&path, &asset).is_err());
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn transient_retry_status_is_bounded_and_not_validation() {
+        for code in [408, 429, 500, 502, 503, 504] {
+            assert!(TransferError::status(reqwest::StatusCode::from_u16(code).unwrap()).transient);
+        }
+        for code in [400, 401, 403, 404, 416, 422] {
+            assert!(!TransferError::status(reqwest::StatusCode::from_u16(code).unwrap()).transient);
+        }
+        assert!(!TransferError::fatal("wrong SHA-512").transient);
+        assert_eq!(NETWORK_ATTEMPTS, 3);
+    }
+
+    #[test]
+    fn resume_requires_a_strong_validator_and_exact_signed_range() {
+        use reqwest::{header, StatusCode};
+        let mut headers = header::HeaderMap::new();
+        for bad in ["W/\"abc\"", "abc", "\"a b\"", "\"a\"b\""] {
+            headers.insert(header::ETAG, header::HeaderValue::from_str(bad).unwrap());
+            assert!(strong_etag(&headers).is_none(), "{bad}");
+        }
+        headers.insert(header::ETAG, header::HeaderValue::from_static("\"abc\""));
+        let validator = strong_etag(&headers).unwrap();
+        headers.insert(
+            header::CONTENT_RANGE,
+            header::HeaderValue::from_static("bytes 3-9/10"),
+        );
+        assert_eq!(
+            package_response_mode(
+                StatusCode::PARTIAL_CONTENT,
+                &headers,
+                Some(7),
+                10,
+                3,
+                Some(&validator)
+            )
+            .unwrap(),
+            BodyMode::Append
+        );
+        assert!(
+            package_response_mode(StatusCode::PARTIAL_CONTENT, &headers, Some(7), 10, 3, None)
+                .is_err()
+        );
+        assert!(package_response_mode(
+            StatusCode::PARTIAL_CONTENT,
+            &headers,
+            Some(8),
+            10,
+            3,
+            Some(&validator)
+        )
+        .is_err());
+        assert!(package_response_mode(
+            StatusCode::PARTIAL_CONTENT,
+            &headers,
+            Some(7),
+            10,
+            2,
+            Some(&validator)
+        )
+        .is_err());
+        headers.insert(header::ETAG, header::HeaderValue::from_static("\"other\""));
+        assert!(package_response_mode(
+            StatusCode::PARTIAL_CONTENT,
+            &headers,
+            Some(7),
+            10,
+            3,
+            Some(&validator)
+        )
+        .is_err());
+        headers.remove(header::CONTENT_RANGE);
+        assert_eq!(
+            package_response_mode(StatusCode::OK, &headers, Some(10), 10, 3, Some(&validator))
+                .unwrap(),
+            BodyMode::StartOver
+        );
+        assert!(
+            package_response_mode(StatusCode::OK, &headers, Some(7), 10, 3, Some(&validator))
+                .is_err()
+        );
+        headers.insert(
+            header::CONTENT_ENCODING,
+            header::HeaderValue::from_static("gzip"),
+        );
+        assert!(package_response_mode(StatusCode::OK, &headers, Some(10), 10, 0, None).is_err());
     }
 
     #[test]

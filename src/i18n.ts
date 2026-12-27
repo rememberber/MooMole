@@ -1,8 +1,18 @@
 import { createContext, useContext } from 'react'
+import { shellZh, shellEn, shellJa } from './locales/shell'
+import { maintenanceZh, maintenanceEn, maintenanceJa } from './locales/maintenance'
+import { dataZh, dataEn, dataJa } from './locales/data-pages'
+import { updateZh, updateEn, updateJa } from './locales/update'
+import { cliZh, cliEn, cliJa } from './locales/cli'
 
 export type Lang = 'zh-CN' | 'en' | 'ja'
 
 const zh = {
+  ...shellZh,
+  ...maintenanceZh,
+  ...dataZh,
+  ...updateZh,
+  ...cliZh,
   'nav.clean': '清理',
   'nav.uninstall': '卸载应用',
   'nav.optimize': '优化',
@@ -115,6 +125,11 @@ type Dict = typeof zh
 export type Key = keyof Dict
 
 const en: Dict = {
+  ...shellEn,
+  ...maintenanceEn,
+  ...dataEn,
+  ...updateEn,
+  ...cliEn,
   'nav.clean': 'Clean',
   'nav.uninstall': 'Uninstall',
   'nav.optimize': 'Optimize',
@@ -216,6 +231,11 @@ const en: Dict = {
 }
 
 const ja: Dict = {
+  ...shellJa,
+  ...maintenanceJa,
+  ...dataJa,
+  ...updateJa,
+  ...cliJa,
   'nav.clean': 'クリーンアップ',
   'nav.uninstall': 'アンインストール',
   'nav.optimize': '最適化',
@@ -319,7 +339,8 @@ const ja: Dict = {
 const dicts: Record<Lang, Dict> = { 'zh-CN': zh, en, ja }
 
 export function detectLang(): Lang {
-  const saved = localStorage.getItem('lang')
+  let saved: string | null = null
+  try { saved = localStorage.getItem('lang') } catch { /* private storage unavailable */ }
   if (saved === 'zh-CN' || saved === 'en' || saved === 'ja') return saved
   const nav = navigator.language.toLowerCase()
   if (nav.startsWith('zh')) return 'zh-CN'

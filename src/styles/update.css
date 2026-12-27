@@ -1,0 +1,84 @@
+/* Software update / preferences. Use the same tokens as other native views. */
+.settings-modern { max-width: 760px; gap: 20px; margin: 0 auto; }
+.setting-section { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+.setting-section > h2 {
+  margin: 0 2px; font-size: 12px; font-weight: 600; color: var(--muted);
+}
+.setting-row-description label { font-weight: 500; }
+.setting-row-description p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+.settings-value { overflow-wrap: anywhere; text-align: right; }
+.settings-switch {
+  appearance: none; -webkit-appearance: none;
+  width: 32px; height: 19px; flex: 0 0 32px; margin: 0;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--bar-bg);
+  position: relative; cursor: pointer;
+}
+.settings-switch::after {
+  content: ''; position: absolute; inset: 2px auto 2px 2px; width: 13px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.18);
+}
+.settings-switch:checked { background: var(--accent); }
+.settings-switch:checked::after { left: 15px; }
+.settings-switch:disabled { cursor: default; opacity: .45; }
+.settings-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.update-card { padding: 14px; }
+.update-status-row { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.update-status-icon {
+  display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px;
+  color: var(--accent); background: var(--active); border-radius: 11px;
+}
+.update-status-text { min-width: 130px; flex: 1; overflow-wrap: anywhere; }
+.update-status-text strong { font-size: 14px; }
+.update-status-text .sub { margin-top: 3px; }
+.update-check-button { flex-shrink: 0; }
+.update-details { padding: 12px 0 0; }
+.update-details .setting-note { padding: 0 0 8px; }
+.update-actions { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.update-progress { margin: 0 0 12px; }
+.update-progress-caption { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 5px; }
+.update-progress progress {
+  width: 100%; height: 8px; display: block; accent-color: var(--accent);
+}
+.update-progress progress::-webkit-progress-bar { background: var(--bar-bg); border-radius: 8px; }
+.update-progress progress::-webkit-progress-value { background: var(--accent); border-radius: 8px; }
+.update-hint, .update-feedback {
+  display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--muted);
+}
+.update-hint { margin: 0 0 10px; }
+.update-hint svg, .update-feedback svg { flex-shrink: 0; margin-top: 1px; }
+.update-warning svg, .update-warning strong { color: var(--danger); }
+.update-feedback {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  margin-top: 10px; padding: 10px;
+}
+.update-error-text, .update-note-text { overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.update-error-text { margin-top: 4px; }
+.update-release-notes { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 12px; }
+.update-release-notes summary { font-weight: 600; cursor: pointer; }
+.update-note-text {
+  margin-top: 8px; max-height: 230px; overflow: auto;
+  padding: 10px; border-radius: 8px; background: var(--bg); font-size: 12px;
+}
+@media (max-width: 900px) {
+  .update-status-row { gap: 8px; }
+  .settings-modern { margin: 0; }
+  .update-card { padding: 12px; }
+}
+
+.cli-card .cli-versions-head { align-items: center; }
+.cli-card .cli-local { padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; border-top: 1px solid var(--border); }
+.cli-local > p, .cli-installation p { margin: 0; font-size: 12px; }
+.cli-local > button { align-self: flex-start; }
+.cli-installation { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.cli-installation-info { display: grid; gap: 3px; min-width: 0; }
+.cli-installation-info code, .cli-command, .cli-path { overflow-wrap: anywhere; user-select: text; color: var(--muted); font-size: 11.5px; }
+.cli-installation-info p { color: var(--muted); }
+.cli-links { padding: 6px 12px 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.cli-terminal { display: flex; flex-direction: column; height: 340px; min-height: 260px; border-top: 1px solid var(--border); }
+.cli-terminal .setting-note { display: flex; align-items: center; gap: 6px; }
+.cli-terminal .console { overflow: hidden; }
+.cli-command { display: block; background: var(--surface); padding: 8px; border-radius: 6px; font-size: 12px; }
+.cli-path { margin-top: 8px !important; }
+
+.cli-card .settings-value { flex-shrink: 0; white-space: nowrap; }
+.cli-versions-head .sub { font-variant-numeric: tabular-nums; }
