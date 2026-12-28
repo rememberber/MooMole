@@ -1,72 +1,96 @@
-# MooMole
+<p align="center"><img src="src/logo.png" alt="MooMole 图标" width="84"></p>
 
-MooMole 是一个面向 macOS 的轻量桌面客户端，为 [Mole CLI](https://github.com/tw93/Mole) 提供原生风格的图形界面。
+<h1 align="center">MooMole</h1>
 
-> **免责声明**：本项目为独立的非官方项目，**仅供学习和研究使用，由此产生的问题需要用户自行承担风险**。请在执行清理或卸载前核对范围并备份重要数据。
->
-> 为尊重 Mole 开发成果，推荐使用 Mole 官方产品：[https://mole.fit/zh/](https://mole.fit/zh/)
+<p align="center"><a href="README.en.md">English</a> · 简体中文 · <a href="README.ja-JP.md">日本語</a></p>
+<p align="center">面向 macOS 的轻量 Mole CLI 非官方桌面客户端。先预览，了解影响，再决定下一步。</p>
 
-## 功能
+> **独立的非官方项目，仅供学习和研究。** 系统操作由 [Mole CLI](https://github.com/tw93/Mole) 执行。执行前请核对范围、备份重要数据，并自行承担风险。推荐使用 [Mole 官方产品](https://mole.fit/zh/)。
 
-与内置 Mole CLI 一一对应，直接调用 Mole 执行并复用其安全规则：
+## 下载与安装
 
-- **清理**（`mole clean`）：默认先预览，再核对范围、明确确认后执行。可通过内置 Mole 原生交互管理白名单；内置终端显示原生输出和提示。
-- **卸载应用**（`mole uninstall --list`）：真实图标按可见行加载（无法读取时使用通用图标），名称、路径、来源搜索筛选，选中数量及已知大小汇总，先预览再确认。直接卸载前重新读取清单并核对选中应用身份；同名、路径不明确、隐藏选中项及无法精确匹配时禁止直接执行，可使用 Mole 原生选择器。应用与关联文件的具体处理以 Mole 显示的最终预览为准。
-- **优化**（`mole optimize`）：预览、复核、执行系统维护，以及原生白名单管理。
-- **空间分析**（`mole analyze --json`）：保留本次会话的目录、历史和结果，通过 macOS 文件夹选择器或输入绝对路径、逐级导航，查看占比、最大文件、搜索筛选、取消扫描及 Finder 定位。无法读取或部分扫描会明确提示。
-- **系统状态**（`mole status --json`）：CPU、GPU、内存压力、交换空间、内外置磁盘、温度、网络和代理等可用数据；未知值不冒充零值，刷新失败保留上次结果并显示过期提示。
-- **历史记录**（`mole history --json`）：按操作类型及结果筛选，展示本地时间和记录明细，独立展示 Mole 删除日志；打开废纸篓。清理永久删除的内容不能恢复。
-- **设置**：简体中文 / English / 日本語，系统深浅色，应用与引擎版本，自动检查、静默下载、更新说明、失败重试、明确确认后重启更新；分别展示内置 Mole 引擎、本机独立 CLI、官方上游稳定版及 Homebrew 配方版本。
+**0.6.1** · macOS 14 (Sonoma) 或更新版本 · 支持 Apple Silicon 和 Intel。
 
-### 独立 Mole CLI
+| Mac 处理器 | 下载 |
+| --- | --- |
+| Apple Silicon（M 系列、arm64） | [MooMole 0.6.1 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-arm64.dmg) |
+| Intel（x64） | [MooMole 0.6.1 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-x64.dmg) |
 
-MooMole 使用随应用签名发行的内置 Mole 引擎，不会被独立 CLI 安装覆盖。设置页读取可识别的本机 Mole CLI 版本（无需启动外部脚本），查询 tw93/Mole 的官方稳定发行与 Homebrew Core 配方版本。检测到 Homebrew 且没有独立 CLI 时，可以明确确认后执行 `brew install homebrew/core/mole`；已有官方 Homebrew 安装可执行 `brew upgrade homebrew/core/mole`，可识别的官方脚本安装则走该安装自身的 `mole update`。其他安装方式保留官方指引，不自动执行不明脚本、夜间版或降级。更新命令通过独立会话的原生终端运行，任务/扫描与更新互斥，完成后重新检测版本。升级可能涉及安装方式所需的依赖和管理员确认。
+[最新发行版](https://github.com/rememberber/MooMole/releases/latest) · [0.6.1 更新说明](release-notes/0.6.1.md) · [SHA512SUMS](https://github.com/rememberber/MooMole/releases/download/v0.6.1/SHA512SUMS)
 
-<https://github.com/tw93/Mole#quick-start> · <https://formulae.brew.sh/formula/mole>
+1. 在 **苹果菜单 → 关于本机** 查看芯片或处理器，下载对应安装包。
+2. 如需核对完整性，运行 `shasum -a 512 MooMole-0.6.1-mac-arm64.dmg`（Intel 版替换为对应文件名），与 SHA512SUMS 中对应条目比较。
+3. 打开 DMG，将 MooMole 拖入「应用程序」，再打开已安装的应用。不要长期从挂载的磁盘映像中运行。
+4. 发行包使用 ad-hoc 签名，并非 Apple Developer ID 签名或公证。若 macOS 阻止打开，请先核实来源及完整性，再参考 [Apple 官方安全打开应用指引](https://support.apple.com/en-us/102445)。不要关闭系统安全保护。
 
-### 操作安全
+应用已包含所需的 Mole 引擎。**使用已打包客户端无需安装 Homebrew、独立 Mole CLI、Node.js、Rust 或 Go。**
 
-只使用内置 Mole 原生命令，不替代其扫描、删除、确认、sudo 提示或保护规则，也不自动填写终端输入。GUI 预览结果仅供核对，实际操作时文件、权限及系统状态可能变化，请再次确认 Mole 的实时输出。任务/扫描运行时阻止普通关闭和重启更新；停止先请求正常中止，等待后才允许明确确认强制终止。终端会话编号隔离迟到事件，不把上一任务输入发送给新任务。未引入代理服务、守护进程、数据库或远程遥测。
+## 界面预览
 
-## 开发与构建
+![MooMole 预览优先的清理界面](docs/screenshots/zh-CN-clean.png)
 
-要求 macOS 14+，Node.js 20+，Rust 与 Go 工具链。
+截图基于当前界面和合成系统/应用数据生成，未执行真实磁盘扫描、卸载或清理。[更多截图与复现方法](docs/screenshots/README.md)。
+
+## 主要功能
+
+| 功能 | 使用流程 |
+| --- | --- |
+| **清理** | 使用 `mole clean` 先预览，核对输出后确认执行；白名单由 Mole 原生界面管理。 |
+| **卸载应用** | 按名称、路径、来源搜索，查看选中应用和已知大小，先预览再确认。执行前重新核对应用身份；同名、不明确或被筛选隐藏的选项禁止直接执行。 |
+| **优化** | 使用 `mole optimize` 预览系统维护内容，复核并明确确认；权限提示和白名单交给 Mole。 |
+| **空间分析** | 原生文件夹选择器、路径导航、搜索、占比分析、取消扫描和 Finder 定位；明确提示部分扫描或不可读取。 |
+| **系统状态** | 查看可用的 CPU、GPU、内存压力、交换空间、内外置磁盘、温度、网络及代理数据；未知值不冒充零值，过期结果明确提示。 |
+| **历史记录** | 筛选本地操作及结果，查看 Mole 删除日志，打开废纸篓。永久删除的内容无法恢复。 |
+| **设置** | 简体中文、英文、日文，系统深浅色，独立 CLI 管理、应用版本、更新说明与签名重启更新。 |
+
+## 安全使用
+
+建议从「系统状态」或「空间分析」开始，再选择「清理 → 先安全预览」。查看 Mole 实际输出，核对白名单，仅确认需要处理的项目。预览不是保证：系统状态、权限和文件可能发生变化，无法读取的项目可能不在预览中。清理、卸载前应备份。MooMole 不跳过 Mole 的原生确认，不自动填写终端输入或密码。
+
+若系统拒绝访问，请在「系统设置 → 隐私与安全性」核对所需权限。只有理解且接受其范围时才授予更广泛权限（包括完全磁盘访问权限），不要仅为消除提示而授权。管理员提示由 Mole 发起，需要本人确认。任务/扫描运行时阻止普通关闭或重启安装；停止先请求正常中止，必要时明确确认后才允许强制停止。
+
+系统维护在本地运行，未引入服务、守护进程、应用数据库或远程遥测。应用版本检查及更新下载、Mole 官方发行版和 Homebrew 配方查询、明确请求的独立 CLI 安装/更新需要网络。
+
+## 内置引擎与独立 Mole CLI
+
+MooMole 0.6.1 内置固定的 [Mole 1.65.0 源码版本](https://github.com/tw93/Mole/tree/308bf9911179ddfa40e5df9fdc42095a18ba5cfc)。经过发行验证的内置引擎仅随 MooMole 应用更新。上游 Mole 的新功能和修复不会自动进入内置引擎。
+
+**设置 → Mole CLI 管理** 分别展示内置引擎、本机可识别独立 CLI、官方上游稳定版和 Homebrew 官方配方版本。它们各自独立查询，而不是同一个版本。独立 CLI 是可选项，不能覆盖内置引擎。
+
+- 已安装 Homebrew 时，可明确确认后执行 `brew install homebrew/core/mole` 或 `brew upgrade homebrew/core/mole`。
+- 可识别的官方脚本安装通过自身的 `mole update` 升级；其他安装提供官方指引，不执行不明命令。
+- 独立 CLI 不会静默升级；更新走单独终端，期间与其他任务/扫描互斥，退出后重新检测版本，不会自动降级较新或未知版本。
+
+[Mole 官方最新发行](https://github.com/tw93/Mole/releases/latest) · [Homebrew 配方](https://formulae.brew.sh/formula/mole) · [官方安装指引](https://github.com/tw93/Mole#quick-start)
+
+## 应用自动更新
+
+从 0.6.1 起，新用户默认开启自动检查及静默验签下载已公开稳定版。已有用户保存的偏好不变；可在设置中控制检查与下载。启动后及运行期间每小时检查一次。**只有用户明确确认后才会重启安装。**
+
+更新助手独立校验 Ed25519 签名清单、发布身份、架构、安装包大小与 SHA-512，再核验应用及 ad-hoc 签名。等待旧应用退出后，才替换可写安装；确认新版 UI 和内置引擎就绪。如启动失败且新版已退出，则回滚；若状态不确定则保留双方应用，不强制终止进程。Mole 历史、用户文件及 WebKit 设置不会被覆盖。
+
+清理维护在启动后及每 24 小时执行。已验证成功的旧应用保留七天，状态不确定的恢复文件不会自动删除。受保护或不可写的安装目录、在 DMG 中运行时，请通过官方 DMG 手动安装。0.4.0 及更早版本需手动安装一次当前 DMG，安全重启更新从 0.4.1 起提供。
+
+## 开发与贡献
+
+React · TypeScript · Vite · Tauri 2 · Rust · 内置 Mole 和 Go 工具。
+
+构建要求 macOS 14+、Xcode Command Line Tools，Node.js **20.x 中至少 20.19，或 22.12+**，Rust 与 Go。发行工作流固定 Node **24.21.0**、Rust **1.99.0**、Go **1.26.0** 以便复现。
 
 ```bash
-npm install
-npm run engine      # 拉取并编译内置 Mole CLI（离线可用 npm run engine -- --offline）
+npm ci
+npm run engine      # 准备固定版本 Mole 资源
 npm run desktop     # 启动开发环境
 npm run dmg         # 构建 .app 与 .dmg
-npm test            # 签名、候选与上传安全测试
-npx playwright install chromium # 首次准备隔离 UI 回归浏览器
-npm run test:ui     # 仅使用合成 API 结果，不执行真实清理
-npm audit           # 检查锁定的 JavaScript 依赖
-npm run audit:rust   # OSV 检查全部锁定的 crates.io 坐标（含跨平台依赖，需按实际目标分析）
+npm test            # 发行工具与签名测试
+npx playwright install chromium
+npm run test:ui     # 合成 UI 回归，不执行真实清理
+npm run audit:rust  # 使用 OSV 核查锁定 Rust 依赖
+npm audit           # 检查 JavaScript 依赖
 ```
+
+`npm run engine -- --offline` 需要已缓存固定 Mole 源码和 Go 依赖。[维护者发行、签名指南](docs/release.md) · [反馈问题](https://github.com/rememberber/MooMole/issues)（提交前脱敏密码、账号、个人路径和真实终端信息）。
 
 ## 许可与致谢
 
-本项目采用 [GPL-3.0-only](LICENSE) 许可协议。感谢 [Mole CLI](https://github.com/tw93/Mole) 作者与贡献者（许可见 [third-party/Mole-LICENSE](third-party/Mole-LICENSE)）。
-
-
-## 安全重启更新（0.4.1 起）
-
-新用户默认开启自动检查已公开稳定版本及静默验签下载，已有用户保存的偏好保持不变；用户明确确认后才会重启安装。更新清单以独立 Ed25519 密钥签名，绑定产品、发布标签、提交、架构、DMG 大小及 SHA-512；只读挂载并验证应用标识、版本、架构及 ad-hoc 代码签名。临时网络故障有限次重试，同次下载的续传仅在强 ETag 与精确 Content-Range 一致时启用，最终仍进行完整签名、大小和 SHA-512 校验。
-
-Mole 清理、卸载、优化、扫描进行中禁止重启。助手等待旧应用退出后替换，确认新版 UI 和内置引擎就绪；失败且新版已退出时回滚，状态不确定时保留双方应用，不强制杀进程。Mole 历史、用户文件、WebKit 设置不被覆盖。已验证成功的旧应用保留七天，失败恢复文件不自动清除。安装位置不可写或仍在 DMG 中时使用官方 DMG 手动替换。0.4.0 及更早版本需先手动安装一次 0.4.1。
-
-发行时 `scripts/sign-update.mjs` 对两种架构的最终 DMG 签名，所有草稿附件核验后方可公开；旧版本发现清单在公开后更新。默认在本地使用产品专用私钥签名，GitHub Actions 可手动构建指定架构而无需任何私钥。只有仓库管理员明确选择远程签名时，才配置 `MOOMOLE_SIGN_IN_ACTIONS=true` 变量及专用 Actions Secret `MOOMOLE_OTA_SIGNING_KEY_PKCS8_BASE64`（与内嵌公钥匹配的 PKCS#8 DER Base64）；禁止提交或跨产品复用私钥。
-
-`npm test` 运行签名测试；构建 DMG 后，Apple Silicon 可运行 `npm run test:native-update`，使用独立临时密钥、HOME 和无痕 WebKit 验证原生重启与失败回滚，不执行 Mole 操作。
-
-
-### 快速发行（默认本地签名）
-
-1. 对已提交的同一源码版本，在 GitHub Actions 的 **Release MooMole** 手动构建 Intel（`target=x64`），同时在 Apple Silicon 本机构建：`npm run engine && npm run release:package -- --stage release-assets arm64 VERSION COMMIT`。也可手动选择 `all` 并下载两个架构的候选包。构建脚本仅构建一次前端，以与 Tauri 一致的 macOS deployment target、release profile 和 custom-protocol 运行 Rust 测试，随后复用缓存打包、只读验证 DMG、架构及应用签名。
-2. 等候选 CI 成功后执行 `npm run release:collect -- RUN_ID x64 VERSION COMMIT release-assets`，严格检查同仓库、同提交、成功工作流、原始 ZIP SHA-256 及原生验收凭据，不再构建。若需 ARM 同样使用 `arm64`。无有效候选则重新构建，不复用旧版本安装包。
-3. 两种架构均核验后，本地创建并推送新标签；用 `MOOMOLE_LOCAL_SIGNING_KEY_FILE=/path/to/local-private.pem npm run release:sign -- release-assets VERSION COMMIT release-notes/VERSION.md` 本地签名。私钥不上传。进入此目录执行 `shasum -a 512 *.dmg > SHA512SUMS`。
-4. 创建未公开草稿后执行 `npm run release:upload -- DRAFT_ID release-assets`。脚本校验标签提交、签名清单及五项附件，并行上传、对已验证附件跳过、不确定结果先查询再重试，不覆盖或删除远端附件；如有未完成 starter 附件，人工确认后处理。所有 GitHub 附件大小和 SHA-256 一致后才手动公开并更新旧版发现清单。
-
-`npm run release:package`（不带 `--stage`）可本地验证未提交修改，不生成可签名候选凭据。候选构建和发布分离，正式标签无需等待再次打包。若本机使用 HTTP(S) 系统代理，确认可访问 GitHub 后可仅针对候选拉取进程设置标准 `HTTPS_PROXY` 环境变量；不硬编码个人代理或改动系统网络，完整产物仍须核对 SHA-256 和原生凭据。
-
-CI 包含 Node 安全测试、npm 高危告警门禁、OSV Rust 锁文件报告以及三语言、深浅色和不同窗口尺寸下的合成 UI 回归；Rust 原生安全测试随发行包构建执行，避免重复编译。OSV 的跨平台依赖或数据库滞后告警需按实际 macOS 目标和上游修复记录核对，不把报告运行成功等同于零漏洞。
+[GPL-3.0-only](LICENSE)。感谢 [Mole CLI](https://github.com/tw93/Mole) 作者及贡献者，参见[内置 Mole 许可](third-party/Mole-LICENSE)。MooMole 与 Mole 官方项目无隶属或背书关系。
