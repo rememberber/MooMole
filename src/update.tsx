@@ -30,8 +30,20 @@ interface UpdateContextValue {
 
 const UpdateContext = createContext<UpdateContextValue | null>(null)
 export const useUpdate = () => useContext(UpdateContext)!
-const readPreference = (name: string) => {
-  try { return localStorage.getItem(name) !== 'false' } catch { return true }
+// Fresh profiles opt into both safe update operations. Explicit saved
+// choices always win, and installation still requires user confirmation.
+const updatePreferenceDefaults = {
+  'update.autoCheck': true,
+  'update.autoDownload': true,
+} as const
+type UpdatePreferenceName = keyof typeof updatePreferenceDefaults
+const readPreference = (name: UpdatePreferenceName) => {
+  try {
+    const saved = localStorage.getItem(name)
+    if (saved === 'false') return false
+    if (saved === 'true') return true
+  } catch { /* storage unavailable */ }
+  return updatePreferenceDefaults[name]
 }
 export const updateIdentity = (release: Update | null) => release ? release.version + ':' + release.asset.sha512 : null
 const savePreference = (name: string, value: boolean) => {

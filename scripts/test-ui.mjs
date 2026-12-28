@@ -75,7 +75,7 @@ const fixture = {
   update: { version: '99.0.0', notes: 'Synthetic release notes: verified test package', releaseUrl: 'https://example.invalid/fixture', autoInstall: true, asset: { fileName: 'fixture.dmg', size: 10000000, sha512: 'f'.repeat(128) } },
 }
 
-async function open(t, { lang='zh-CN', dark=false, width=860, height=560, holds=[] }={}) {
+async function open(t, { lang='zh-CN', dark=false, width=860, height=560, holds=[], defaultUpdatePreferences=false }={}) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', locale: lang, reducedMotion: 'reduce' })
   const errors = [], external = []
   await context.route('**/*', route => {
@@ -83,7 +83,7 @@ async function open(t, { lang='zh-CN', dark=false, width=860, height=560, holds=
     external.push(route.request().url())
     return route.abort()
   })
-  await context.addInitScript(({ lang, fixture, holds, version }) => {
+  await context.addInitScript(({ lang, fixture, holds, version, defaultUpdatePreferences }) => {
     let seq=0, activeId=null, preparingId=null
     const callbacks=new Map(), events=new Map(), calls=[], waiting=new Map(), fail=new Map(), suspended=new Set(holds), unknown=[]
     const data=structuredClone(fixture)
@@ -169,9 +169,11 @@ async function open(t, { lang='zh-CN', dark=false, width=860, height=560, holds=
     }
     window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener(_event,id){events.delete(id)}}
     localStorage.setItem('lang',lang)
-    localStorage.setItem('update.autoCheck','false')
-    localStorage.setItem('update.autoDownload','true')
-  }, {lang, fixture, holds, version})
+    if (!defaultUpdatePreferences) {
+      localStorage.setItem('update.autoCheck','false')
+      localStorage.setItem('update.autoDownload','true')
+    }
+  }, {lang, fixture, holds, version, defaultUpdatePreferences})
   const page=await context.newPage()
   page.setDefaultTimeout(8000)
   page.on('pageerror',err=>errors.push(err.message))
@@ -340,6 +342,39 @@ test('uninstall selection remains explicit, rejects ambiguous names and clears h
   assert.ok(await preview.isDisabled(),'Duplicate matching names must not launch selected direct uninstall')
   await noTask(page)
   assert.ok(await page.getByTestId('uninstall-interactive').isEnabled(),'Mole native confirmation fallback remains available')
+})
+
+test('fresh profiles automatically check and silently download but preserve explicit opt-outs after restart',async t=>{
+  const page=await open(t,{defaultUpdatePreferences:true})
+  await nav(page,'settings')
+  const autoCheck=page.getByRole('switch',{name:/自动检查更新/})
+  const autoDownload=page.getByRole('switch',{name:/静默下载更新/})
+  assert.equal(await autoCheck.isChecked(),true)
+  assert.equal(await autoDownload.isChecked(),true)
+  assert.equal(await autoDownload.isEnabled(),true)
+  await waitCount(page,'update_check',1)
+  await waitCount(page,'update_download',1)
+  await page.getByRole('button',{name:/重启并更新/}).first().waitFor()
+  assert.equal(await count(page,'update_install'),0,'Silent download never installs automatically')
+  await autoDownload.uncheck()
+  await page.reload()
+  await nav(page,'settings')
+  assert.equal(await autoCheck.isChecked(),true,'Saved checking choice is preserved')
+  assert.equal(await autoDownload.isChecked(),false,'Saved download opt-out is preserved')
+  await waitCount(page,'update_check',1)
+  await textVisible(page,'99.0.0')
+  assert.equal(await count(page,'update_download'),0,'No silent transfer after explicit download opt-out')
+  await autoCheck.uncheck()
+  await page.reload()
+  await nav(page,'settings')
+  assert.equal(await autoCheck.isChecked(),false,'Saved check opt-out is preserved')
+  assert.equal(await autoDownload.isChecked(),false)
+  assert.equal(await autoDownload.isEnabled(),false)
+  // Wait beyond the normal automatic-check startup delay in a fully mocked browser.
+  await page.waitForTimeout(3800)
+  assert.equal(await count(page,'update_check'),0)
+  assert.equal(await count(page,'update_download'),0)
+  assert.equal(await count(page,'update_install'),0)
 })
 
 test('update flow shows failure, retry, release notes, progress and explicit safe restart confirmation',async t=>{

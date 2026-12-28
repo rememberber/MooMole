@@ -1,6 +1,6 @@
 [package]
 name = "moomole"
-version = "0.6.0"
+version = "0.6.1"
 description = "A simple macOS GUI for Mole CLI"
 edition = "2021"
 license = "GPL-3.0-only"
