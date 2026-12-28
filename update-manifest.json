@@ -3,6 +3,31 @@
   "productId": "io.github.rememberber.moomole",
   "releases": [
     {
+      "version": "0.6.1",
+      "notes": "## MooMole 0.6.1\n\n- 新用户默认开启已公开稳定版本的自动检查和静默验签下载。\n- 保留已有用户的手动偏好；只有用户明确确认后才会重启安装。\n- 增加首次启动、自动下载、关闭选项及重启后偏好保留的回归测试。\n- 保持内置 Mole 引擎、独立 CLI 管理、签名验证和安全回滚机制不变。\n",
+      "releaseUrl": "https://github.com/rememberber/MooMole/releases/tag/v0.6.1",
+      "assets": [
+        {
+          "platform": "darwin",
+          "architecture": "arm64",
+          "packageType": "dmg",
+          "fileName": "MooMole-0.6.1-mac-arm64.dmg",
+          "url": "https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-arm64.dmg",
+          "size": 10993572,
+          "sha512": "ede5688fdbdb744b682effa837a05f0c660830bb41e15eb75a7d91b1c6d99594b45bc22fac5610d8bcbfbdcad5f49466648f7f9ae4c66ee6e9afbd48458a1f0b"
+        },
+        {
+          "platform": "darwin",
+          "architecture": "x64",
+          "packageType": "dmg",
+          "fileName": "MooMole-0.6.1-mac-x64.dmg",
+          "url": "https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-x64.dmg",
+          "size": 11632232,
+          "sha512": "899a04a23df33f8b9390bd373eaf78ec490bd66046768d641c224aabfcb4e8c2f3b2725546e526dce1fc0fe2c882dece19a34276a59073a239f470567a012b26"
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "notes": "## MooMole 0.6.0\n\n全面完善原生风格交互、任务安全、空间分析、系统状态、历史及更新体验。\n\n- 清理、优化及卸载优先执行预览；实际操作前明确复核；白名单交给内置 Mole 原生界面管理。\n- 卸载选择按应用身份核对，隐藏选择及名称冲突有明确提示；保留 Mole 自身原生交互确认与废纸篓规则。\n- 任务状态、终端会话、停止及退出保护统一管理；可折叠侧栏、键盘焦点和简体中文/英文/日文界面完善。\n- 空间分析增强目录导航、取消、扫描结果状态、筛选与占比；状态页面展示所有磁盘及更多内置引擎的有效指标。\n- 历史记录、更新版本日志、下载重试和恢复提示更清晰。\n- 新增独立 Mole CLI 管理：查询本机、内置与上游版本，确认后通过官方 Homebrew/已安装 CLI 自更新，内置签名引擎不受影响。\n- 扩充自动化回归与发行验证。继续保持轻量、纯本地、无守护进程，独立更新签名和回滚机制保持有效。\n\nMooMole 是非官方项目；所有系统文件操作仍交由 Mole 原生 CLI 执行。请核对范围后操作并备份重要数据。\n",
       "releaseUrl": "https://github.com/rememberber/MooMole/releases/tag/v0.6.0",
