@@ -100,12 +100,33 @@ jobs:
           VERSION: ${{ needs.validate.outputs.version }}
         run: npm run release:package -- --stage release-assets "$ARCH" "$VERSION" "$(git rev-parse HEAD)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: package
         with:
           name: moomole-mac-${{ matrix.arch }}
           path: release-assets/*
           compression-level: 0
           retention-days: 14
-          overwrite: true
+          overwrite: false
+          if-no-files-found: error
+      - name: Seal compact candidate evidence
+        env:
+          ARCH: ${{ matrix.arch }}
+          ARTIFACT_ID: ${{ steps.package.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.package.outputs.artifact-digest }}
+        run: |
+          node --input-type=module <<'JS'
+          import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+          const { ARCH, ARTIFACT_ID, ARTIFACT_DIGEST, GITHUB_RUN_ID, GITHUB_REPOSITORY } = process.env
+          if (!/^\d+$/.test(ARTIFACT_ID) || !/^[a-f0-9]{64}$/.test(ARTIFACT_DIGEST)) throw Error('Missing immutable archive identity')
+          const receipt = JSON.parse(readFileSync(`release-assets/asset-${ARCH}.json`, 'utf8'))
+          mkdirSync('release-evidence')
+          writeFileSync(`release-evidence/evidence-${ARCH}.json`, JSON.stringify({schemaVersion:1, repository:GITHUB_REPOSITORY, runId:Number(GITHUB_RUN_ID), artifactId:Number(ARTIFACT_ID), artifactDigest:`sha256:${ARTIFACT_DIGEST}`, receipt}, null, 2))
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: moomole-evidence-${{ matrix.arch }}
+          path: release-evidence/*
+          retention-days: 14
           if-no-files-found: error
 
   release:

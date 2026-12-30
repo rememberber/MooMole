@@ -11,7 +11,23 @@ This is a maintainer guide, not the user installation procedure. MooMole version
 - Run `npm test`, `npm run test:ui`, `npm audit`, and `npm run audit:rust`. UI tests use synthetic APIs and never perform real cleanup; Rust native tests run with release packaging. OSV reports include cross-platform dependencies and can reflect database lag: a successful scan alone is not a claim of zero vulnerabilities.
 - On Apple Silicon after building the DMG, `npm run test:native-update` exercises the native restart / failure rollback using a temporary key, HOME and isolated WebKit profile. It does not perform Mole operations.
 
-## Build once, promote verified artifacts (default: local signing)
+## Build once: CI-only large-file path (preferred when both hosted architectures succeed)
+
+For the exact committed version and SHA, manually dispatch **Release MooMole** with `target=all` (or separate architecture dispatches). Both successful jobs publish an immutable package archive and a compact evidence archive. No signing secret is needed. Each evidence archive binds the source SHA, version, architecture, native package verification, DMG size/SHA-512, GitHub run ID and package artifact ID/SHA-256.
+
+On the trusted local signing machine, make a new empty directory, then sign **only** the authenticated compact evidence. This downloads the tiny evidence archives directly from the GitHub API, checks each archive's exact SHA-256 and size, and verifies its link to the corresponding successful package run and immutable artifact. It never downloads the DMGs or transfers the private key.
+
+```bash
+mkdir release-metadata
+MOOMOLE_LOCAL_SIGNING_KEY_FILE=/path/to/local-private.pem \
+  npm run release:sign -- release-metadata VERSION COMMIT release-notes/VERSION.md --ci-evidence ARM_RUN INTEL_RUN
+```
+
+Create the exact tag and unpublished draft only when authorized, then dispatch **Verify and stage MooMole release** on the exact source revision, supplying the two run IDs, draft ID and base64 of the two locally signed metadata files. Use `base64 < release-metadata/restart-update.json | tr -d '\n'` and equivalent for the `.sig`; use short release notes below 48 KiB of signed JSON (the workflow inputs are bounded). The signature is public metadata, not a private key. The workflow downloads original build artifacts within GitHub, checks their API archive SHA-256 values, receipts and DMG SHA-512, verifies the pinned Ed25519 signature and commit/tag binding, uploads all five assets, confirms their server-side SHA-256 and size, and publishes only a small `moomole-draft-verification` receipt. It cannot mark the draft public. Confirm the successful exact promotion run and all five remote asset records against its receipt before authorizing public publication. Download full files locally only for isolated native spot checks, anomalies, or trusted local ARM fallback.
+
+If any candidate/evidence is missing, expired, ambiguous, changed or from the wrong run/source, the process stops; never downgrade to unchecked hashes. Legacy pre-evidence builds and trusted local ARM candidates can use the fully verified manual route below. Hosted ARM runner capacity cancellation is not a hosted ARM success.
+
+## Manual full-package route (local ARM fallback or native spot checks)
 
 Use the exact committed version and SHA as `VERSION` and `COMMIT` below. Substitute your actual values.
 

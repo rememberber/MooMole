@@ -1,0 +1,101 @@
+name: Verify and stage MooMole release
+on:
+  workflow_dispatch:
+    inputs:
+      arm_run:
+        description: Successful exact-source Apple Silicon release workflow ID
+        required: true
+      intel_run:
+        description: Successful exact-source Intel release workflow ID
+        required: true
+      draft_id:
+        description: Existing unpublished release draft ID
+        required: true
+      manifest_base64:
+        description: Locally signed restart-update.json (base64)
+        required: true
+      signature_base64:
+        description: Locally signed restart-update.json.sig (base64)
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stage-release-${{ inputs.draft_id }}
+  cancel-in-progress: false
+jobs:
+  stage:
+    # No secrets or signing keys are needed here. This can only upload to an exact draft.
+    if: github.repository == 'rememberber/MooMole'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.21.0'
+      - name: Verify exact native candidates inside CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARM_RUN: ${{ inputs.arm_run }}
+          INTEL_RUN: ${{ inputs.intel_run }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          commit=$(git rev-parse HEAD)
+          test "$commit" = "$GITHUB_SHA"
+          (npm run release:collect -- "$ARM_RUN" arm64 "$version" "$commit" release-evidence --evidence && npm run release:collect -- "$ARM_RUN" arm64 "$version" "$commit" release-assets) &
+          arm=$!
+          (npm run release:collect -- "$INTEL_RUN" x64 "$version" "$commit" release-evidence --evidence && npm run release:collect -- "$INTEL_RUN" x64 "$version" "$commit" release-assets) &
+          intel=$!
+          wait "$arm"
+          wait "$intel"
+      - name: Recover the locally signed manifest and verify the bytes and signature
+        env:
+          MANIFEST: ${{ inputs.manifest_base64 }}
+          SIGNATURE: ${{ inputs.signature_base64 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync, readFileSync } from 'node:fs'
+          import { verifyPublicAssets } from './scripts/upload-release.mjs'
+          const decode = (input, maximum) => {
+            const bytes = Buffer.from(input, 'base64')
+            if (!bytes.length || bytes.length > maximum || bytes.toString('base64') !== input) throw Error('Invalid or oversized signed metadata')
+            return bytes
+          }
+          const dir='release-assets'
+          writeFileSync(`${dir}/restart-update.json`,decode(process.env.MANIFEST,48*1024),{flag:'wx'})
+          writeFileSync(`${dir}/restart-update.json.sig`,decode(process.env.SIGNATURE,64),{flag:'wx'})
+          const m=JSON.parse(readFileSync(`${dir}/restart-update.json`,'utf8'))
+          if (m.commit!==process.env.GITHUB_SHA || m.version!==JSON.parse(readFileSync('package.json','utf8')).version) throw Error('Signed metadata is for a different commit or version')
+          writeFileSync(`${dir}/SHA512SUMS`,m.assets.map(a=>`${a.sha512}  ${a.fileName}`).join('\n')+'\n',{flag:'wx'})
+          await verifyPublicAssets(dir,readFileSync('src-tauri/src/update-public-key.hex','utf8'))
+          for(const arch of ['arm64','x64']) {
+            const evidence=JSON.parse(readFileSync(`release-evidence/evidence-${arch}.json`,'utf8'))
+            const receipt=JSON.parse(readFileSync(`${dir}/asset-${arch}.json`,'utf8'))
+            if(JSON.stringify(evidence.receipt)!==JSON.stringify(receipt)) throw Error('Candidate receipt changed after collection')
+          }
+          JS
+      - name: Upload and confirm all exact draft assets (never publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.draft_id }}
+          ARM_RUN: ${{ inputs.arm_run }}
+          INTEL_RUN: ${{ inputs.intel_run }}
+          MOOMOLE_RELEASE_EVIDENCE: release-verification.json
+        run: npm run release:upload -- "$DRAFT_ID" release-assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: moomole-draft-verification
+          path: |
+            release-verification.json
+            release-evidence/evidence-arm64.json
+            release-evidence/evidence-x64.json
+          retention-days: 14
+          if-no-files-found: error

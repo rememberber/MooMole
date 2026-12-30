@@ -2,7 +2,7 @@
 // Never overwrite uploaded files, delete remote assets, change tags or publish a release.
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -125,6 +125,11 @@ async function main(){
   await uploadVerified({...verified,id,getDraft:()=>get('/releases/'+id),
     upload:f=>request('uploads.github.com','/releases/'+id+'/assets?name='+encodeURIComponent(f.name),
       {method:'POST',headers:{'Content-Type':'application/octet-stream','Content-Length':String(f.size)},body:createReadStream(f.file),duplex:'half'})})
+  if(process.env.MOOMOLE_RELEASE_EVIDENCE){
+    const draft=await get('/releases/'+id)
+    if(draft.id!==id || draft.tag_name!==verified.tag || draft.draft!==true || draft.assets.length!==verified.files.length || verified.files.some(f=>draft.assets.filter(a=>a.name===f.name && a.size===f.size && a.digest===f.digest && a.state==='uploaded').length!==1)) throw Error('Draft changed after verification')
+    await writeFile(process.env.MOOMOLE_RELEASE_EVIDENCE,JSON.stringify({schemaVersion:1,repository:repo,releaseId:id,tag:verified.tag,commit:verified.commit,draft:true,runId:process.env.GITHUB_RUN_ID,armRun:process.env.ARM_RUN,intelRun:process.env.INTEL_RUN,signatureVerified:true,assets:draft.assets.map(a=>({id:a.id,name:a.name,size:a.size,digest:a.digest}))},null,2)+'\n',{flag:'wx'})
+  }
   console.log('All five draft assets verified by size and SHA-256; draft remains unpublished.')
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) await main()
