@@ -7,7 +7,7 @@ This is a maintainer guide, not the user installation procedure. MooMole version
 ## Verification before release
 
 - Confirm the same version is used by the npm package, Rust package, Tauri app and release notes; prepare both Apple Silicon (`arm64`) and Intel (`x64`) packages from the exact same committed source.
-- Use the toolchains pinned in [the release workflow](../.github/workflows/release.yml), `npm ci`, and the pinned engine revision in [engine.mjs](../scripts/engine.mjs).
+- Use the toolchains pinned in [the release workflow](../.github/workflows/release.yml), `npm ci`, and the pinned engine revision in [engine.mjs](../scripts/engine.mjs). The release runner fetches the exact Mole revision before restoring the Go dependency/build cache, keys that cache on its `go.sum`, then rechecks the revision and source tree before building both engine helpers. The cache is only an acceleration, never a substitute for the pinned source and actual build.
 - Run `npm test`, `npm run test:ui`, `npm audit`, and `npm run audit:rust`. UI tests use synthetic APIs and never perform real cleanup; Rust native tests run with release packaging. OSV reports include cross-platform dependencies and can reflect database lag: a successful scan alone is not a claim of zero vulnerabilities.
 - On Apple Silicon after building the DMG, `npm run test:native-update` exercises the native restart / failure rollback using a temporary key, HOME and isolated WebKit profile. It does not perform Mole operations.
 
