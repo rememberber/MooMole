@@ -13,18 +13,45 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Classify exact main-branch change scope
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          full=true
+          # Keep the green job status for docs-only pushes rather than skipping the workflow.
+          # PRs, manual checks, uncertain history and any source changes always run all checks.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"; then
+              if git diff --name-only --no-renames -z "$BEFORE" "$GITHUB_SHA" | python3 -c 'import sys; paths=[p for p in sys.stdin.buffer.read().split(b"\0") if p]; sys.exit(0 if paths and all(p in (b"README.md", b"README.en.md", b"README.ja-JP.md") or p.startswith(b"docs/") for p in paths) else 1)'; then
+                full=false
+                echo 'Documentation-only main push; native/application checks unchanged.'
+              fi
+            fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.scope.outputs.full != 'false'
         with:
           node-version: '24.21.0'
           cache: npm
-      - run: npm ci
+      - if: steps.scope.outputs.full != 'false'
+        run: npm ci
       - name: Audit locked npm dependencies
+        if: steps.scope.outputs.full != 'false'
         run: npm audit --audit-level=high
       - name: Report locked Rust dependency advisories (all target platforms)
+        if: steps.scope.outputs.full != 'false'
         timeout-minutes: 2
         continue-on-error: true
         run: npm run audit:rust
-      - run: npm test
+      - if: steps.scope.outputs.full != 'false'
+        run: npm test
       - name: Set up browser fixture tests
+        if: steps.scope.outputs.full != 'false'
         run: npx playwright install --with-deps chromium
-      - run: npm run test:ui
+      - if: steps.scope.outputs.full != 'false'
+        run: npm run test:ui
