@@ -9,17 +9,17 @@
 
 ## 下载与安装
 
-**0.6.1** · macOS 14 (Sonoma) 或更新版本 · 支持 Apple Silicon 和 Intel。
+**0.6.2** · macOS 14 (Sonoma) 或更新版本 · 支持 Apple Silicon 和 Intel。
 
 | Mac 处理器 | 下载 |
 | --- | --- |
-| Apple Silicon（M 系列、arm64） | [MooMole 0.6.1 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-arm64.dmg) |
-| Intel（x64） | [MooMole 0.6.1 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-x64.dmg) |
+| Apple Silicon（M 系列、arm64） | [MooMole 0.6.2 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.2/MooMole-0.6.2-mac-arm64.dmg) |
+| Intel（x64） | [MooMole 0.6.2 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.2/MooMole-0.6.2-mac-x64.dmg) |
 
-[最新发行版](https://github.com/rememberber/MooMole/releases/latest) · [0.6.1 更新说明](release-notes/0.6.1.md) · [SHA512SUMS](https://github.com/rememberber/MooMole/releases/download/v0.6.1/SHA512SUMS)
+[最新发行版](https://github.com/rememberber/MooMole/releases/latest) · [0.6.2 更新说明](release-notes/0.6.2.md) · [SHA512SUMS](https://github.com/rememberber/MooMole/releases/download/v0.6.2/SHA512SUMS)
 
 1. 在 **苹果菜单 → 关于本机** 查看芯片或处理器，下载对应安装包。
-2. 如需核对完整性，运行 `shasum -a 512 MooMole-0.6.1-mac-arm64.dmg`（Intel 版替换为对应文件名），与 SHA512SUMS 中对应条目比较。
+2. 如需核对完整性，运行 `shasum -a 512 MooMole-0.6.2-mac-arm64.dmg`（Intel 版替换为对应文件名），与 SHA512SUMS 中对应条目比较。
 3. 打开 DMG，将 MooMole 拖入「应用程序」，再打开已安装的应用。不要长期从挂载的磁盘映像中运行。
 4. 发行包使用 ad-hoc 签名，并非 Apple Developer ID 签名或公证。若 macOS 阻止打开，请先核实来源及完整性，再参考 [Apple 官方安全打开应用指引](https://support.apple.com/en-us/102445)。不要关闭系统安全保护。
 
@@ -53,7 +53,7 @@
 
 ## 内置引擎与独立 Mole CLI
 
-当前源码构建的 MooMole 内置固定的 [Mole 1.78.0 源码版本](https://github.com/tw93/Mole/tree/4dd5c5a7cd04e9e3d9f1d7a4c912fc546a0b938b)。经过发行验证的内置引擎仅随 MooMole 应用更新。上游 Mole 的新功能和修复不会自动进入内置引擎。
+MooMole 0.6.2 内置固定的 [Mole 1.78.0 源码版本](https://github.com/tw93/Mole/tree/4dd5c5a7cd04e9e3d9f1d7a4c912fc546a0b938b)。经过发行验证的内置引擎仅随 MooMole 应用更新。上游 Mole 的新功能和修复不会自动进入内置引擎。
 
 **设置 → Mole CLI 管理** 分别展示内置引擎、本机可识别独立 CLI、官方上游稳定版和 Homebrew 官方配方版本。它们各自独立查询，而不是同一个版本。独立 CLI 是可选项，不能覆盖内置引擎。
 

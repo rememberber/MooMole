@@ -3,6 +3,31 @@
   "productId": "io.github.rememberber.moomole",
   "releases": [
     {
+      "version": "0.6.2",
+      "notes": "## MooMole 0.6.2\n\n### 简体中文\n\n- 内置 Mole CLI 升级至 1.78.0。独立安装的 Mole 不受影响。\n- 空间分析每页显示 100 项，搜索和排序覆盖全部结果。清理、优化或卸载结束后会重新扫描上次查看的目录。修复扫描失败后重试无法后退的问题。\n- 后台下载更新时，进度变化不再反复刷新当前列表。设置页并行查询 Mole 和 Homebrew 版本。\n- 卸载列表共用图标观察器，并修正不同容量单位的合计。预览、确认和废纸篓处理仍由 Mole 执行。\n\n### English\n\n- Updated the bundled Mole CLI to 1.78.0. Standalone installations are unchanged.\n- Disk Usage shows 100 items per page and searches and sorts all results. It refreshes the last folder after cleaning, optimization or uninstallation. Back now works after retrying a failed scan.\n- Background download progress no longer redraws the active list. Settings checks Mole and Homebrew versions in parallel.\n- The uninstall list shares one icon observer and adds up mixed size units correctly. Mole still handles previews, confirmations and Trash routing.\n\n### 日本語\n\n- 内蔵 Mole CLI を 1.78.0 に更新しました。単独でインストールした Mole には影響しません。\n- ディスク使用量は 100 件ずつ表示し、全件を検索・並べ替えできます。クリーンアップ、最適化、アンインストール後は直前のフォルダを再スキャンします。スキャンの再試行後に戻れない問題も修正しました。\n- バックグラウンドでのダウンロードの進捗による一覧の再描画を抑えました。設定では Mole と Homebrew のバージョンを並行して確認します。\n- アンインストール一覧のアイコン表示を効率化し、単位が異なる容量の合計を修正しました。プレビュー、確認、ゴミ箱への移動は引き続き Mole が処理します。\n",
+      "releaseUrl": "https://github.com/rememberber/MooMole/releases/tag/v0.6.2",
+      "assets": [
+        {
+          "platform": "darwin",
+          "architecture": "arm64",
+          "packageType": "dmg",
+          "fileName": "MooMole-0.6.2-mac-arm64.dmg",
+          "url": "https://github.com/rememberber/MooMole/releases/download/v0.6.2/MooMole-0.6.2-mac-arm64.dmg",
+          "size": 13152534,
+          "sha512": "31617f00692b105a5f7d23a1855b918748ee1253bbc9ab57c897da4165802386c67779197408fc182f5513f961f034d93bb4b4e6a63b32c61ae540cd94bb0dc1"
+        },
+        {
+          "platform": "darwin",
+          "architecture": "x64",
+          "packageType": "dmg",
+          "fileName": "MooMole-0.6.2-mac-x64.dmg",
+          "url": "https://github.com/rememberber/MooMole/releases/download/v0.6.2/MooMole-0.6.2-mac-x64.dmg",
+          "size": 13851421,
+          "sha512": "e9518f7642b1f48e9b8c492220013096fc3098ae97e96ef6951a20ff1f9cae08c010563c4f68e598cfd3ec2705f087bdfdda63a1820fda4a9e664579705f037c"
+        }
+      ]
+    },
+    {
       "version": "0.6.1",
       "notes": "## MooMole 0.6.1\n\n- 新用户默认开启已公开稳定版本的自动检查和静默验签下载。\n- 保留已有用户的手动偏好；只有用户明确确认后才会重启安装。\n- 增加首次启动、自动下载、关闭选项及重启后偏好保留的回归测试。\n- 保持内置 Mole 引擎、独立 CLI 管理、签名验证和安全回滚机制不变。\n",
       "releaseUrl": "https://github.com/rememberber/MooMole/releases/tag/v0.6.1",

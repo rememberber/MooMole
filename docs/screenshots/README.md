@@ -2,7 +2,7 @@
 
 [← Project README](../../README.md)
 
-MooMole **0.6.1**, browser-rendered from the current production frontend using the project's explicit synthetic Tauri fixture. These are demonstration interfaces rather than a real Mac's storage inventory. The system status, versions, sample paths and application listings are simulated; the embedded engine version shown is the release's pinned 1.65.0. Upstream CLI version labels in screenshots are examples, not a continually refreshed live version.
+MooMole **0.6.2**, browser-rendered from the current production frontend using the project's explicit synthetic Tauri fixture. These are demonstration interfaces rather than a real Mac's storage inventory. The system status, versions, sample paths and application listings are simulated; the embedded engine version shown is the release's pinned 1.78.0. Upstream CLI version labels in screenshots are examples, not a continually refreshed live version.
 
 | Chinese / light appearance | Japanese / dark appearance |
 | --- | --- |

@@ -9,17 +9,17 @@
 
 ## ダウンロードとインストール
 
-**0.6.1** · macOS 14 (Sonoma) 以降 · Apple Silicon および Intel に対応。
+**0.6.2** · macOS 14 (Sonoma) 以降 · Apple Silicon および Intel に対応。
 
 | Mac のプロセッサ | ダウンロード |
 | --- | --- |
-| Apple Silicon（M シリーズ、arm64） | [MooMole 0.6.1 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-arm64.dmg) |
-| Intel（x64） | [MooMole 0.6.1 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-x64.dmg) |
+| Apple Silicon（M シリーズ、arm64） | [MooMole 0.6.2 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.2/MooMole-0.6.2-mac-arm64.dmg) |
+| Intel（x64） | [MooMole 0.6.2 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.2/MooMole-0.6.2-mac-x64.dmg) |
 
-[最新リリース](https://github.com/rememberber/MooMole/releases/latest) · [0.6.1 リリースノート](release-notes/0.6.1.md) · [SHA512SUMS](https://github.com/rememberber/MooMole/releases/download/v0.6.1/SHA512SUMS)
+[最新リリース](https://github.com/rememberber/MooMole/releases/latest) · [0.6.2 リリースノート](release-notes/0.6.2.md) · [SHA512SUMS](https://github.com/rememberber/MooMole/releases/download/v0.6.2/SHA512SUMS)
 
 1. **Apple メニュー → この Mac について** でプロセッサを確認し、対応する DMG を選びます。
-2. ダウンロードの完全性を確認する場合は、`shasum -a 512 MooMole-0.6.1-mac-arm64.dmg`（Intel 版は対応するファイル名）を実行し、SHA512SUMS の該当行と比較してください。
+2. ダウンロードの完全性を確認する場合は、`shasum -a 512 MooMole-0.6.2-mac-arm64.dmg`（Intel 版は対応するファイル名）を実行し、SHA512SUMS の該当行と比較してください。
 3. DMG を開き、MooMole を「アプリケーション」フォルダへドラッグしてから、インストールされたアプリを起動します。マウントされた DMG からの継続使用は避けてください。
 4. リリースは ad-hoc 署名を使用しており、Apple Developer ID 署名や Apple の公証はありません。macOS によって起動が阻止された場合は、入手元と完全性を確認してから [Apple の安全なアプリ起動ガイド](https://support.apple.com/en-us/102445) を参照してください。システムの保護機能を無効にしないでください。
 
@@ -53,7 +53,7 @@
 
 ## 内蔵エンジンと独立 Mole CLI
 
-現在のソースからビルドした MooMole は固定リビジョンの [Mole 1.78.0](https://github.com/tw93/Mole/tree/4dd5c5a7cd04e9e3d9f1d7a4c912fc546a0b938b) を同梱しています。検証済みの内蔵エンジンは MooMole 自体の更新でのみ変わります。上流の Mole の新機能・修正が自動的に内蔵版へ反映されるわけではありません。
+MooMole 0.6.2 は固定リビジョンの [Mole 1.78.0](https://github.com/tw93/Mole/tree/4dd5c5a7cd04e9e3d9f1d7a4c912fc546a0b938b) を同梱しています。検証済みの内蔵エンジンは MooMole 自体の更新でのみ変わります。上流の Mole の新機能・修正が自動的に内蔵版へ反映されるわけではありません。
 
 **設定 → Mole CLI 管理** では、内蔵エンジン、認識できるローカル CLI、上流の公式安定版、Homebrew の公式フォーミュラを別々に表示・照会します。独立 CLI は任意であり、内蔵エンジンを上書きできません。
 

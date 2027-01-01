@@ -9,17 +9,17 @@
 
 ## Download & install
 
-**0.6.1** · macOS 14 (Sonoma) or later · Apple Silicon and Intel supported.
+**0.6.2** · macOS 14 (Sonoma) or later · Apple Silicon and Intel supported.
 
 | Mac processor | Download |
 | --- | --- |
-| Apple Silicon (M-series, arm64) | [MooMole 0.6.1 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-arm64.dmg) |
-| Intel (x64) | [MooMole 0.6.1 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.1/MooMole-0.6.1-mac-x64.dmg) |
+| Apple Silicon (M-series, arm64) | [MooMole 0.6.2 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.2/MooMole-0.6.2-mac-arm64.dmg) |
+| Intel (x64) | [MooMole 0.6.2 DMG](https://github.com/rememberber/MooMole/releases/download/v0.6.2/MooMole-0.6.2-mac-x64.dmg) |
 
-[Latest release](https://github.com/rememberber/MooMole/releases/latest) · [0.6.1 release notes](release-notes/0.6.1.md) · [SHA512SUMS](https://github.com/rememberber/MooMole/releases/download/v0.6.1/SHA512SUMS)
+[Latest release](https://github.com/rememberber/MooMole/releases/latest) · [0.6.2 release notes](release-notes/0.6.2.md) · [SHA512SUMS](https://github.com/rememberber/MooMole/releases/download/v0.6.2/SHA512SUMS)
 
 1. Choose the package for the processor shown in **Apple menu → About This Mac**.
-2. If verifying the download, run `shasum -a 512 MooMole-0.6.1-mac-arm64.dmg` (substitute the Intel filename if needed) and compare with the matching line in SHA512SUMS.
+2. If verifying the download, run `shasum -a 512 MooMole-0.6.2-mac-arm64.dmg` (substitute the Intel filename if needed) and compare with the matching line in SHA512SUMS.
 3. Open the DMG, drag MooMole into Applications, then launch the installed app. Do not run it permanently from the mounted image.
 4. Releases are ad-hoc signed, not Apple Developer ID-signed or notarized. If macOS blocks opening, verify the source and integrity before considering Apple's [safe opening guidance](https://support.apple.com/en-us/102445). Do not disable system protections.
 
@@ -53,7 +53,7 @@ System maintenance runs locally without a service, daemon, app database or remot
 
 ## Bundled engine vs. standalone Mole CLI
 
-Builds from this source tree include a pinned [Mole 1.78.0 revision](https://github.com/tw93/Mole/tree/4dd5c5a7cd04e9e3d9f1d7a4c912fc546a0b938b). The bundled, verified engine changes only with a MooMole app update. A newer upstream Mole release does not automatically add its changes or fixes to this app.
+MooMole 0.6.2 includes a pinned [Mole 1.78.0 revision](https://github.com/tw93/Mole/tree/4dd5c5a7cd04e9e3d9f1d7a4c912fc546a0b938b). The bundled, verified engine changes only with a MooMole app update. A newer upstream Mole release does not automatically add its changes or fixes to this app.
 
 **Settings → Mole CLI management** distinguishes four versions: bundled engine, recognized local CLI installations, official upstream stable release, and the Homebrew core formula. These are queried separately rather than treated as one version. The local CLI is optional and installing it cannot replace the bundled engine.
 
