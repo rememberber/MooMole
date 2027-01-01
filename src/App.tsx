@@ -4,7 +4,7 @@ import { Activity, CircleAlert, HardDrive, History, Loader2, PackageX, PanelLeft
 import logo from './logo.png'
 import { detectLang, I18n, translator, useI18n, type Key, type Lang } from './i18n'
 import { TaskProvider, useTask } from './task'
-import { UpdateProvider, useUpdate } from './update'
+import { UpdateProvider, useUpdateBadge } from './update'
 import { AnalyzePage } from './pages/AnalyzePage'
 import { CommandPage } from './pages/CommandPage'
 import { HistoryPage } from './pages/HistoryPage'
@@ -27,12 +27,12 @@ function storedSidebar() {
 }
 function Shell() {
   const { t } = useI18n()
-  const { state } = useTask()
-  const update = useUpdate()
+  const { state, diskRevision } = useTask()
+  const badge = useUpdateBadge()
   const [nav, setNav] = useState<Nav>('clean')
   const [collapsed, setCollapsed] = useState(storedSidebar)
   const [blocked, setBlocked] = useState(false)
-  const updateLabel = update.recovery ? t('task.updateRecovery') : update.ready ? t('task.updateReady') : update.available ? t('task.updateAvailable') : null
+  const updateLabel = badge && t(badge)
   const owner = state.owner
   const taskName = owner ? t(`nav.${owner}` as Key) : ''
   const taskMode = state.task?.kind === 'moleCliManage' ? t('cli.title') : state.task?.kind === 'whitelist' ? t('task.whitelist') : state.task && 'dryRun' in state.task && state.task.dryRun ? t('task.preview') : t('task.execute')
@@ -85,7 +85,7 @@ function Shell() {
         {nav === 'clean' && <CommandPage key="clean" kind="clean" icon={<Sparkles size={38} />} extra="clean.whitelist" />}
         {nav === 'uninstall' && <UninstallPage />}
         {nav === 'optimize' && <CommandPage key="optimize" kind="optimize" icon={<Wrench size={38} />} />}
-        {nav === 'analyze' && <AnalyzePage />}
+        {nav === 'analyze' && <AnalyzePage key={diskRevision} revision={diskRevision} />}
         {nav === 'status' && <StatusPage />}
         {nav === 'history' && <HistoryPage />}
         {nav === 'settings' && <SettingsPage />}

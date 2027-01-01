@@ -10,6 +10,7 @@
 .data-filterbar .search input { width: 100%; min-width: 0; }
 .data-filterbar select { min-width: 0; max-width: 100%; }
 .data-count { margin-left: auto; white-space: nowrap; font-size: 12px; }
+.data-pagination { display:flex; align-items:center; justify-content:center; gap:12px; margin:12px 0; font-size:12px; font-variant-numeric:tabular-nums; }
 .data-path-form { align-items: stretch; }
 .data-path-input {
   display: flex;

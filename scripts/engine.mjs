@@ -6,8 +6,8 @@ import { resolve } from 'node:path'
 import { toolchainEnv } from './tauri.mjs'
 
 const REPO = 'https://github.com/tw93/Mole.git'
-const REVISION = '308bf9911179ddfa40e5df9fdc42095a18ba5cfc' // v1.65.0
-const VERSION = '1.65.0'
+const REVISION = '4dd5c5a7cd04e9e3d9f1d7a4c912fc546a0b938b'
+const VERSION = '1.78.0'
 
 const root = resolve(import.meta.dirname, '..')
 const source = resolve(root, '.cache/mole-source')
@@ -33,6 +33,8 @@ if(run('git',['rev-parse','HEAD'],source,{},true)!==REVISION) throw Error('Wrong
 run('git', ['diff', '--quiet', 'HEAD'], source)
 if(run('git',['ls-files','--others'],source,{},true)) throw Error('Unexpected untracked files in pinned Mole source')
 if(!existsSync(resolve(source,'go.sum')) || !existsSync(resolve(source,'go.mod'))) throw Error('Missing pinned Go module locks')
+const cliVersion = readFileSync(resolve(source, 'mole'), 'utf8').match(/^VERSION="([^"]+)"$/m)?.[1]
+if (cliVersion !== VERSION) throw Error(`Expected Mole ${VERSION}, found ${cliVersion ?? 'no VERSION'} in the pinned source`)
 if(sourceOnly){
   console.log(`Pinned Mole source ${REVISION} ready for Go dependency cache.`)
   process.exit(0)

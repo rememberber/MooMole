@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Activity, Battery, Cpu, HardDrive, MemoryStick, Network, Pause, Play, RefreshCw, Thermometer, Trash2 } from 'lucide-react'
-import { errorText, formatBytes, openTrash, query } from '../api'
+import { cachedRead, errorText, formatBytes, openTrash, query } from '../api'
 import { useI18n, type Key } from '../i18n'
 import { Empty, Page, Spinner } from '../ui'
 
-// Fields correspond to the bundled Mole 1.65.0 status MetricsSnapshot JSON.
+// Fields correspond to the bundled Mole 1.78.0 status MetricsSnapshot JSON.
 interface StatusData {
   collected_at?: string
   host?: string
@@ -27,18 +27,11 @@ interface StatusData {
   process_stale?: boolean
 }
 
-let lastSnapshot: StatusData | null = null
-let statusFlight: Promise<StatusData> | null = null
-function getStatus() {
-  if (!statusFlight) {
-    statusFlight = query<StatusData>({ kind: 'status' }).then(s => {
-      if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('Invalid Mole status')
-      lastSnapshot = s
-      return s
-    }).finally(() => { statusFlight = null })
-  }
-  return statusFlight
-}
+const status = cachedRead(async () => {
+  const result = await query<StatusData>({ kind: 'status' })
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Invalid Mole status')
+  return result
+})
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const positive = (v: unknown): v is number => finite(v) && v > 0
@@ -60,7 +53,7 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
 }
 export function StatusPage() {
   const { t, lang } = useI18n()
-  const [data, setData] = useState<StatusData | null>(lastSnapshot)
+  const [data, setData] = useState<StatusData | null>(status.snapshot)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -85,7 +78,7 @@ export function StatusPage() {
       window.clearTimeout(timer)
       setLoading(true)
       try {
-        const result = await getStatus()
+        const result = await status.load()
         if (active && id === generation.current && document.visibilityState !== 'hidden') {
           setData(result)
           setError(null)

@@ -349,6 +349,19 @@ fn formula_version(f: Formula) -> Option<String> {
         .flatten()
 }
 
+async fn release_version(client: &reqwest::Client) -> Result<(String, String), String> {
+    let latest = metadata::<Release>(client, RELEASE_API).await?;
+    if let Some(release) = latest_release(latest) {
+        return Ok(release);
+    }
+    metadata::<Vec<Release>>(client, RELEASE_LIST)
+        .await?
+        .into_iter()
+        .filter_map(latest_release)
+        .max_by_key(|(v, _)| semver::Version::parse(v).ok())
+        .ok_or("No stable macOS Mole release returned".into())
+}
+
 #[tauri::command]
 pub async fn mole_cli_latest() -> Result<LatestCli, String> {
     let client = reqwest::Client::builder()
@@ -358,25 +371,14 @@ pub async fn mole_cli_latest() -> Result<LatestCli, String> {
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())?;
-    // Read the official endpoints independently: if one fails, the other can still be displayed.
-    let release = match metadata::<Release>(&client, RELEASE_API).await {
-        Ok(release) => match latest_release(release) {
-            Some(release) => Ok(release),
-            None => metadata::<Vec<Release>>(&client, RELEASE_LIST)
-                .await
-                .and_then(|releases| {
-                    releases
-                        .into_iter()
-                        .filter_map(latest_release)
-                        .max_by_key(|(v, _)| semver::Version::parse(v).ok())
-                        .ok_or("No stable macOS Mole release returned".into())
-                }),
-        },
-        Err(e) => Err(e),
-    };
-    let formula = metadata::<Formula>(&client, FORMULA_API)
-        .await
-        .and_then(|f| formula_version(f).ok_or("Invalid official Homebrew formula".into()));
+    // Poll both endpoints concurrently and retain each result even if the other fails.
+    let (release, formula) = futures_util::future::join(
+        release_version(&client),
+        metadata::<Formula>(&client, FORMULA_API),
+    )
+    .await;
+    let formula =
+        formula.and_then(|f| formula_version(f).ok_or("Invalid official Homebrew formula".into()));
     Ok(LatestCli {
         version: release.as_ref().ok().map(|x| x.0.clone()),
         release_url: release.as_ref().ok().map(|x| x.1.clone()),

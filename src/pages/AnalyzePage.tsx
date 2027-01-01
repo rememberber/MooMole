@@ -5,12 +5,14 @@ import { useI18n } from '../i18n'
 import { Empty, Page, Spinner } from '../ui'
 
 type ScanPath = string | undefined
+type ScanMode = 'push' | 'back' | 'refresh'
 type AnalyzeResult = Analysis & { large_files?: { name: string; path: string; size: number }[]; total_files?: number }
 type Filter = 'all' | 'folders' | 'files'
 type Sort = 'size' | 'name'
 const cached = new Map<ScanPath, AnalyzeResult>()
 const MAX_CACHE = 8
-let currentResult: AnalyzeResult | null = null
+const PAGE_SIZE = 100
+let cacheRevision = 0
 let currentTarget: ScanPath
 let trail: ScanPath[] = []
 let pending: Promise<void> | null = null
@@ -38,28 +40,30 @@ function crumbs(path?: string): { label: string; path: ScanPath }[] {
   return nodes
 }
 
-export function AnalyzePage() {
+export function AnalyzePage({ revision }: { revision: number }) {
   const { t } = useI18n()
   const [target, setTarget] = useState<ScanPath>(currentTarget)
-  const [data, setData] = useState<AnalyzeResult | null>(currentResult)
+  const [data, setData] = useState<AnalyzeResult | null>(() => cacheRevision === revision ? cached.get(currentTarget) ?? null : null)
   const [history, setHistory] = useState<ScanPath[]>(trail)
   const [pathInput, setPathInput] = useState(currentTarget ?? '')
   const [loading, setLoading] = useState(false)
   const [canceling, setCanceling] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const [canceled, setCanceled] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; mode: ScanMode } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [view, setView] = useState<'entries' | 'large'>('entries')
   const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useState<Sort>('size')
+  const [page, setPage] = useState(0)
+  const filters = useRef<HTMLDivElement>(null)
   const active = useRef(false)
   const reqId = useRef(0)
   const scanOwned = useRef(false)
   const chooserOwned = useRef(false)
 
-  const open = useCallback(async (path: ScanPath, mode: 'push' | 'back' | 'refresh' = 'push') => {
+  const open = useCallback(async (path: ScanPath, mode: ScanMode = 'push') => {
     if (scanOwned.current || chooserOwned.current) return
     const id = ++reqId.current
     scanOwned.current = true
@@ -71,6 +75,7 @@ export function AnalyzePage() {
     setCanceling(false)
     setSearch('')
     setView('entries')
+    setPage(0)
     // Wait for any previously canceled scan to settle before launching a new one.
     setLoading(true)
     let ownedPromise: Promise<void> | null = null
@@ -88,16 +93,16 @@ export function AnalyzePage() {
       }
       if (!active.current || id !== reqId.current) return
       if (!Array.isArray(res.entries)) throw new Error('Invalid Mole scan result')
-      saveCache(path, res)
-      if (mode === 'push' && currentResult && currentTarget !== path) trail = [...trail, currentTarget].slice(-16)
+      if (mode === 'push' && cached.has(currentTarget) && currentTarget !== path) trail = [...trail, currentTarget].slice(-16)
       if (mode === 'back') trail = trail.slice(0, -1)
+      saveCache(path, res)
       currentTarget = path
-      currentResult = res
+      setPage(0)
       setData(res)
       setHistory([...trail])
     } catch (e) {
       if (active.current && id === reqId.current) {
-        setError(errorText(e))
+        setError({ message: errorText(e), mode })
       }
     } finally {
       if (ownedPromise && pending === ownedPromise) pending = null
@@ -115,7 +120,12 @@ export function AnalyzePage() {
 
   useEffect(() => {
     active.current = true
-    const first = !currentResult ? window.setTimeout(() => void open(undefined), 0) : null
+    // A real task remounts this view. Keep the path and trail, never its old measurements.
+    if (cacheRevision !== revision) {
+      cached.clear()
+      cacheRevision = revision
+    }
+    const first = !cached.has(currentTarget) ? window.setTimeout(() => void open(currentTarget, 'refresh'), 0) : null
     return () => {
       if (first !== null) window.clearTimeout(first)
       active.current = false
@@ -123,7 +133,7 @@ export function AnalyzePage() {
       // Cancel only while this mounted view owns the active request, never a future scan.
       if (scanOwned.current && pending) void cancelScan().catch(() => {})
     }
-  }, [open])
+  }, [open, revision])
 
   const cancel = async () => {
     if (!scanOwned.current || canceling) return
@@ -148,10 +158,21 @@ export function AnalyzePage() {
   }, [data, view, filter, sort, search])
 
   const total = data?.total_size ?? data?.size
+  const start = page * PAGE_SIZE
+  const end = Math.min(start + PAGE_SIZE, entries.length)
+  const changePage = (next: number) => {
+    setPage(next)
+    filters.current?.scrollIntoView({ block: 'nearest' })
+  }
+  const pagination = entries.length > PAGE_SIZE && <div className="data-pagination">
+    <button disabled={!page} onClick={() => changePage(page - 1)}>{t('data.previousPage')}</button>
+    <span role="status">{start + 1}–{end} / {entries.length}</span>
+    <button disabled={end === entries.length} onClick={() => changePage(page + 1)}>{t('data.nextPage')}</button>
+  </div>
   const validTotal = typeof total === 'number' && Number.isFinite(total) && total > 0
   const currentPath = target
   const showPrevious = !!data && ((target !== currentTarget) || !!error || canceled)
-  const displayedPath = data?.overview ? undefined : data?.path
+  const displayedPath = data ? (data.overview ? undefined : data.path) : currentPath
   const submitPath = (event: React.FormEvent) => {
     event.preventDefault()
     const path = pathInput.trim()
@@ -193,7 +214,7 @@ export function AnalyzePage() {
       <button disabled={busy || !currentPath} aria-label={t('analyze.up')} onClick={() => currentPath && void open(parentPath(currentPath))}>
         <ArrowUp size={14} /> {t('analyze.up')}
       </button>
-      <button className="icon" aria-label={t('common.refresh')} title={t('common.refresh')} disabled={busy} onClick={() => void open(currentPath, 'refresh')}>
+      <button className="icon" aria-label={t('common.refresh')} title={t('common.refresh')} disabled={busy} onClick={() => void open(currentPath, error?.mode ?? 'refresh')}>
         <RefreshCw size={14} className={loading ? 'spin' : ''} />
       </button>
     </>}>
@@ -221,17 +242,17 @@ export function AnalyzePage() {
         <button data-testid="analyze-cancel" disabled={canceling} onClick={() => void cancel()}><X size={13} />{t('data.analyze.cancel')}</button>
       </div>}
       {(!loading && canceled || showPrevious) && <p className="banner" role="status">{!loading && canceled ? t('data.analyze.canceled') : ''}{showPrevious ? ' ' + t('data.analyze.lastResult') : ''}</p>}
-      {error && <div className="data-notice error" role="alert"><span>{error}</span><button onClick={() => void open(target, 'refresh')}>{t('data.retry')}</button></div>}
+      {error && <div className="data-notice error" role="alert"><span>{error.message}</span><button onClick={() => void open(target, error.mode)}>{t('data.retry')}</button></div>}
       {actionError && <p className="data-notice error" role="alert">{actionError}</p>}
       {!loading && data && data.scan_status !== 'complete' && <p className="banner data-warning">{t(data.scan_status === 'partial' ? 'analyze.partial' : data.scan_status === 'unavailable' ? 'data.analyze.unavailable' : 'data.analyze.unknownCoverage')}</p>}
       {data?.overview && <p className="banner">{t('data.analyze.overviewNote')}</p>}
 
       {data && <>
         {data.large_files && data.large_files.length > 0 && <div className="data-tabs">
-          <button className={view === 'entries' ? 'primary' : ''} aria-pressed={view === 'entries'} onClick={() => setView('entries')}>{t('data.analyze.directories')}</button>
-          <button className={view === 'large' ? 'primary' : ''} aria-pressed={view === 'large'} onClick={() => setView('large')}>{t('data.analyze.largeFiles')}</button>
+          <button className={view === 'entries' ? 'primary' : ''} aria-pressed={view === 'entries'} onClick={() => { setView('entries'); setPage(0) }}>{t('data.analyze.directories')}</button>
+          <button className={view === 'large' ? 'primary' : ''} aria-pressed={view === 'large'} onClick={() => { setView('large'); setPage(0) }}>{t('data.analyze.largeFiles')}</button>
         </div>}
-        <div className="data-filterbar">
+        <div className="data-filterbar" ref={filters} onChange={() => setPage(0)}>
           <label className="search"><Search size={14} /><input aria-label={t('data.search')} placeholder={t('data.search')} value={search} onChange={e => setSearch(e.target.value)} /></label>
           {view === 'entries' && <select aria-label={t('data.analyze.filter')} value={filter} onChange={e => setFilter(e.target.value as Filter)}>
             <option value="all">{t('data.analyze.all')}</option>
@@ -243,9 +264,10 @@ export function AnalyzePage() {
           </select>
           <span className="muted data-count">{t('data.items', { n: entries.length })}</span>
         </div>
+        {pagination}
         {entries.length === 0 ? <Empty icon={<FolderOpen size={36}/>} title={t(search || filter !== 'all' ? 'data.noMatches' : 'analyze.empty')}/> :
           <table className="list data-analysis-table">
-            <tbody>{entries.map(entry => {
+            <tbody>{entries.slice(start, end).map(entry => {
               const measured = typeof entry.size === 'number' && Number.isFinite(entry.size) && entry.size >= 0 && entry.scan_status !== 'unavailable'
               const pct = measured && validTotal ? (entry.size / total!) * 100 : null
               return <tr key={entry.path}>
@@ -266,6 +288,7 @@ export function AnalyzePage() {
               </tr>
             })}</tbody>
           </table>}
+        {pagination}
       </>}
       {!data && !loading && !error && !canceled && <Empty icon={<HardDrive size={36}/>} title={t('analyze.empty')}/>}
     </Page>

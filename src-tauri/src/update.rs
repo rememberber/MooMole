@@ -11,7 +11,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Mutex,
     },
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 use tauri::{AppHandle, Emitter, State};
 
@@ -415,7 +415,7 @@ async fn package_attempt(
     asset: &Asset,
     file: &mut fs::File,
     partial: &mut PartialTransfer,
-    progress: &impl Fn(u64),
+    progress: &mut impl FnMut(u64),
 ) -> Result<(), TransferError> {
     let offset = if partial.validator.is_some() && partial.received < asset.size {
         partial.received
@@ -480,11 +480,11 @@ async fn download_verified(
     client: &reqwest::Client,
     asset: &Asset,
     file: &mut fs::File,
-    progress: impl Fn(u64),
+    mut progress: impl FnMut(u64),
 ) -> Result<(), String> {
     let mut partial = PartialTransfer::default();
     for attempt in 1..=NETWORK_ATTEMPTS {
-        match package_attempt(client, asset, file, &mut partial, &progress).await {
+        match package_attempt(client, asset, file, &mut partial, &mut progress).await {
             Ok(()) => return Ok(()),
             Err(e) if e.transient && attempt < NETWORK_ATTEMPTS => retry_pause(attempt).await,
             Err(e) => return Err(e.message),
@@ -656,6 +656,16 @@ pub async fn update_check(
     Ok(Some(available))
 }
 
+// Always report a restarted transfer and its last byte, even on fast connections.
+fn progress_due(last: &mut Instant, now: Instant, received: u64, total: u64) -> bool {
+    if received != 0 && received != total && now.duration_since(*last) < Duration::from_millis(150)
+    {
+        return false;
+    }
+    *last = now;
+    true
+}
+
 #[tauri::command]
 pub async fn update_download(
     app: AppHandle,
@@ -697,8 +707,11 @@ pub async fn update_download(
         .map_err(err)?;
     let result = async {
         let client = client()?;
+        let mut last = Instant::now();
         download_verified(&client, &asset, &mut file, |received| {
-            let _ = app.emit("update-progress", (received, asset.size));
+            if progress_due(&mut last, Instant::now(), received, asset.size) {
+                let _ = app.emit("update-progress", (received, asset.size));
+            }
         })
         .await?;
         file.sync_all().map_err(err)?;
@@ -774,6 +787,20 @@ pub fn update_recovery_notice() -> Option<String> {
 mod tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
+    #[test]
+    fn progress_throttles_chunks_but_reports_restarts_and_completion() {
+        let start = Instant::now();
+        let mut last = start;
+        let mut due =
+            |ms, bytes| progress_due(&mut last, start + Duration::from_millis(ms), bytes, 100);
+        assert!(due(0, 0));
+        assert!(!due(100, 25));
+        assert!(due(150, 50));
+        assert!(due(155, 0));
+        assert!(!due(300, 75));
+        assert!(due(301, 100));
+    }
+
     fn fixture(version: &str) -> Vec<u8> {
         let assets = ["arm64","x64"].map(|a|serde_json::json!({"platform":"darwin","architecture":a,"packageType":"dmg","fileName":package_name(version,a),"url":asset_url(version,&package_name(version,a)),"size":3,"sha512":"a".repeat(128)}));
         serde_json::to_vec(&serde_json::json!({"schemaVersion":1,"productId":PRODUCT,"repository":REPO,"tag":format!("v{version}"),"version":version,"commit":"a".repeat(40),"notes":"fixture","assets":assets})).unwrap()

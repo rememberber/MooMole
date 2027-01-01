@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, join } from 'node:path'
 import { chromium } from 'playwright'
@@ -32,17 +33,19 @@ before(async () => {
       res.end()
     }
   })
-  await new Promise(resolveListen => server.listen(0, '127.0.0.1', resolveListen))
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
   origin = 'http://127.0.0.1:' + server.address().port
   browser = await chromium.launch({ headless: true })
 })
 after(async () => {
   await browser?.close()
-  if (server) await new Promise(resolveClose => server.close(resolveClose))
+  if (server?.listening) await new Promise(resolveClose => server.close(resolveClose))
 })
 
 const fixture = {
   directory: null,
+  engine: { version: '1.78.0', revision: 'fixture', path: '/fixture/mole' },
   cliLocal: {installations:[],brewPath:"/opt/homebrew/bin/brew"},
   cliLatest: {version:"1.78.0",releaseUrl:"https://github.com/tw93/Mole/releases/tag/V1.78.0",brewVersion:"1.78.0",releaseError:null,brewError:null},
   apps: [
@@ -89,6 +92,7 @@ async function open(t, { lang='zh-CN', dark=false, width=860, height=560, holds=
     const data=structuredClone(fixture)
     const action=(cmd,args)=>cmd==='query' ? 'query:'+args.query.kind : cmd
     const analyze=(path)=>{
+      if (data.analysis && data.analysis.path === path) return structuredClone(data.analysis)
       if (path==='/Fixture') return { path, overview:false, scan_status:'complete', total_size:3000000000, entries:[{ name:'Projects',path:'/Fixture/Projects',is_dir:true,size:2500000000,scan_status:'complete'},{ name:'Demo.file',path:'/Fixture/Demo.file',is_dir:false,size:500000000,scan_status:'complete' }] }
       if (path==='/Fixture/Projects') return { path, overview:false, scan_status:'partial', total_size:2500000000, entries:[{ name:'Synthetic Cache',path:'/Fixture/Projects/Cache',is_dir:true,size:2500000000,scan_status:'partial' }] }
       return { path:path||'/', overview:!path, scan_status:'complete', total_size:10000000000, entries:[{ name:'Applications',path:'/Applications',is_dir:true,size:7000000000,scan_status:'complete'},{ name:'Fixture',path:'/Fixture',is_dir:true,size:3000000000,scan_status:'complete' }] }
@@ -130,7 +134,7 @@ async function open(t, { lang='zh-CN', dark=false, width=860, height=560, holds=
           case 'plugin:app|version': return version
           case 'mole_cli_local': return structuredClone(data.cliLocal)
           case 'mole_cli_latest': return structuredClone(data.cliLatest)
-          case 'engine_info': return {version:'1.65.0',revision:'fixture',path:'/fixture/mole'}
+          case 'engine_info': return structuredClone(data.engine)
           case 'query':
             switch(args.query.kind){
               case 'apps': return structuredClone(data.apps)
@@ -548,8 +552,10 @@ test('directory picker cancellation starts no scan and selected path is passed t
 test('standalone Mole CLI shows independent versions, explicit install/update, and re-detects after exit',async t=>{
   const page=await open(t)
   await nav(page,'settings')
-  await textVisible(page,'1.65.0')
-  await textVisible(page,'1.78.0')
+  const bundled = page.locator('.setting-row').filter({ has: page.getByText('内置 Mole 引擎', { exact: true }) }).locator('.settings-value')
+  await bundled.waitFor()
+  assert.equal(await bundled.innerText(), fixture.engine.version)
+  await textVisible(page.locator('.cli-versions-head'), fixture.cliLatest.version)
   await textVisible(page,'未检测到独立 CLI')
   const install=page.getByTestId('cli-install')
   await install.click()
@@ -576,5 +582,169 @@ test('standalone Mole CLI shows independent versions, explicit install/update, a
   await invokeFixture(page,'result',second.id,0)
   await textVisible(page,'已是当前渠道最新版')
   assert.equal(await page.getByTestId('cli-update').count(),0)
-  await textVisible(page,'1.65.0')
+  assert.equal(await bundled.innerText(), fixture.engine.version)
+})
+
+test('analysis preserves the path across previews and refreshes the whole trail after a real task', async t => {
+  const page = await open(t)
+  await nav(page, 'analyze')
+  await button(page, 'Fixture').click()
+  await textVisible(page, 'Projects')
+  await nav(page, 'clean')
+  await page.getByTestId('maintenance-preview').click()
+  await waitCount(page, 'term_start', 1)
+  await invokeFixture(page, 'result', (await last(page, 'term_start')).id, 0)
+  await nav(page, 'analyze')
+  await textVisible(page, 'Projects')
+  assert.equal(await count(page, 'query', 'analyze'), 2)
+  await nav(page, 'clean')
+  await page.getByTestId('maintenance-run').click()
+  await modal(page).getByRole('checkbox').check()
+  await modal(page).getByRole('button', { name: /开始清理/ }).click()
+  await waitCount(page, 'term_start', 2)
+  const run = await last(page, 'term_start')
+  assert.equal(run.task.dryRun, false)
+  await invokeFixture(page, 'result', run.id, 0)
+  await page.getByRole('button', { name: /关闭输出/ }).click()
+  await nav(page, 'analyze')
+  await waitCount(page, 'query', 3, 'analyze')
+  assert.equal((await last(page, 'query')).query.path, '/Fixture')
+  await textVisible(page, 'Projects')
+  await invokeFixture(page, 'nextError', 'query:analyze', 'Overview unavailable')
+  await button(page, '后退').click()
+  await button(page, '重试').click()
+  await button(page, 'Fixture').waitFor()
+  assert.ok(await button(page, '后退').isDisabled())
+  assert.equal(await count(page, 'query', 'analyze'), 5)
+})
+
+test('retrying a failed directory navigation adds exactly one back entry', async t => {
+  const page = await open(t)
+  await nav(page, 'analyze')
+  await button(page, 'Fixture').waitFor()
+  await invokeFixture(page, 'nextError', 'query:analyze', 'Directory unavailable')
+  await button(page, 'Fixture').click()
+  await button(page, '重试').click()
+  await textVisible(page, 'Projects')
+  await button(page, '后退').click()
+  await button(page, 'Fixture').waitFor()
+  assert.ok(await button(page, '后退').isDisabled())
+  assert.equal(await count(page, 'query', 'analyze'), 3)
+})
+
+test('large scans page after filtering and sorting, and ignore background progress renders', async t => {
+  const page = await open(t, { holds: ['update_download'] })
+  await nav(page, 'settings')
+  await button(page, '检查更新').click()
+  await page.getByRole('button', { name: /^下载/ }).first().click()
+  await waitCount(page, 'update_download', 1)
+  const entries = Array.from({ length: 1000 }, (_, i) => ({
+    path: '/Big/file' + i, name: 'file' + i, is_dir: false, size: 1000 + i, scan_status: 'complete',
+  }))
+  await invokeFixture(page, 'set', 'analysis', {
+    path: '/Big', overview: false, scan_status: 'complete', total_size: 1499500, entries,
+  })
+  await nav(page, 'analyze')
+  await button(page, 'Fixture').waitFor()
+  await page.getByTestId('analyze-path-input').fill('/Big')
+  await page.getByTestId('analyze-path-submit').click()
+  const rows = page.locator('.data-analysis-table tr')
+  await textVisible(page, 'file999')
+  assert.equal(await rows.count(), 100)
+  assert.match(await rows.first().innerText(), /file999/)
+  await button(page, '下一页').last().click()
+  assert.match(await rows.first().innerText(), /file899/)
+  await page.locator('.data-filterbar select').last().selectOption('name')
+  assert.match(await rows.first().innerText(), /file0/)
+  await button(page, '下一页').first().click()
+  const search = page.getByRole('textbox', { name: '搜索名称或路径' })
+  await search.fill('file999')
+  await textVisible(page, 'file999')
+  assert.equal(await rows.count(), 1)
+  await search.fill('')
+  await rows.nth(99).waitFor({ state: 'attached' })
+  assert.equal(await count(page, 'query', 'analyze'), 2)
+  // Count the same per-row percentage formatting used by this built frontend.
+  const formats = await page.evaluate(async () => {
+    const original = Number.prototype.toFixed
+    let calls = 0
+    Number.prototype.toFixed = function (digits) {
+      if (digits === 1 && this > 0 && this < 1) calls++
+      return original.call(this, digits)
+    }
+    try {
+      for (let i = 1; i <= 20; i++) {
+        window.fixture.emit('update-progress', [i * 100000, 10000000])
+        await new Promise(requestAnimationFrame)
+      }
+      await new Promise(requestAnimationFrame)
+      return calls
+    } finally {
+      Number.prototype.toFixed = original
+    }
+  })
+  assert.equal(formats, 0)
+  await nav(page, 'settings')
+  await page.locator('progress[value="2000000"]').waitFor()
+  await invokeFixture(page, 'release', 'update_download')
+})
+
+test('uninstall shares icon observation and sums decimal Mole units and explicit IEC units', async t => {
+  const page = await open(t)
+  await page.evaluate(() => {
+    window.iconObservers = 0
+    window.IntersectionObserver = class extends IntersectionObserver {
+      constructor(callback, options) {
+        super(callback, options)
+        if (options?.root?.classList.contains('maintenance-table-scroll')) window.iconObservers++
+      }
+    }
+  })
+  const apps = fixture.apps.map((app, i) => ({ ...app, size: ['500MB', '500 MB', '1GiB', '--'][i] }))
+  await invokeFixture(page, 'set', 'apps', apps)
+  await nav(page, 'uninstall')
+  await page.locator('.maintenance-app-icon img').waitFor()
+  assert.equal(await page.evaluate(() => window.iconObservers), 1)
+  const selection = page.getByTestId('uninstall-selection')
+  await page.getByRole('checkbox', { name: /Same Editor/ }).first().check()
+  await page.getByRole('checkbox', { name: /Same Editor/ }).last().check()
+  assert.match(await selection.innerText(), /1\.0 GB/)
+  await page.getByRole('checkbox', { name: /Developer Demo/ }).check()
+  assert.match(await selection.innerText(), /2\.1 GB/)
+  await noTask(page)
+})
+
+test('concurrent history visits share a read, then a later visit retries after failure', async t => {
+  const page = await open(t, { holds: ['query:history'] })
+  await nav(page, 'history')
+  await waitCount(page, 'query', 1, 'history')
+  await nav(page, 'clean')
+  await nav(page, 'history')
+  await invokeFixture(page, 'release', 'query:history', 'History unavailable')
+  await textVisible(page, 'History unavailable')
+  assert.equal(await count(page, 'query', 'history'), 1)
+  await nav(page, 'clean')
+  await nav(page, 'history')
+  await page.getByTestId('history-command-filter').waitFor()
+  assert.equal(await count(page, 'query', 'history'), 2)
+})
+
+test('an interrupted real task refreshes analysis even while a scan is pending', async t => {
+  const page = await open(t)
+  await nav(page, 'optimize')
+  await page.getByTestId('maintenance-preview').click()
+  await waitCount(page, 'term_start', 1)
+  await invokeFixture(page, 'result', (await last(page, 'term_start')).id, 0)
+  await page.getByTestId('maintenance-run').click()
+  await modal(page).getByRole('checkbox').check()
+  await modal(page).getByRole('button', { name: '开始优化', exact: true }).click()
+  await waitCount(page, 'term_start', 2)
+  const task = await last(page, 'term_start')
+  await invokeFixture(page, 'hold', 'query:analyze')
+  await nav(page, 'analyze')
+  await waitCount(page, 'query', 1, 'analyze')
+  await invokeFixture(page, 'result', task.id, 130)
+  await waitCount(page, 'cancel_scan', 1)
+  await button(page, 'Fixture').waitFor()
+  assert.equal(await count(page, 'query', 'analyze'), 2)
 })

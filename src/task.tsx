@@ -21,6 +21,7 @@ export interface TaskState {
 }
 interface Ctx {
   state: TaskState
+  diskRevision: number
   start: (owner: Owner, task: TaskSpec) => Promise<void>
   stop: (force?: boolean) => Promise<void>
   close: () => void
@@ -44,6 +45,7 @@ interface TerminalInstance { terminal: Terminal; fit: FitAddon; host: HTMLDivEle
 /** Native events and controls are scoped by session ID; no live input can target a later session. */
 export function TaskProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<TaskState>(idle)
+  const [diskRevision, setDiskRevision] = useState(0)
   const current = useRef<TaskState>(idle)
   const terminal = useRef<TerminalInstance | null>(null)
   const initializing = useRef<Promise<TerminalInstance | null> | null>(null)
@@ -132,7 +134,10 @@ export function TaskProvider({ children }: { children: ReactNode }) {
       if (alive && event.payload.id === current.current.id) terminal.current?.terminal.write(event.payload.data)
     })
     const exit = listen<{ id: number; code: number | null }>('term-exit', event => {
-      if (!alive || event.payload.id !== current.current.id) return
+      if (!alive || !current.current.running || event.payload.id !== current.current.id) return
+      // A stopped or failed real run can still have made partial changes.
+      const task = current.current.task
+      if (task && 'dryRun' in task && !task.dryRun) setDiskRevision(event.payload.id)
       cancelGrace()
       change(s => ({ ...s, running: false, starting: false, cancelled: s.stopping, stopping: false, forceAllowed: false, code: event.payload.code }))
     })
@@ -223,5 +228,5 @@ export function TaskProvider({ children }: { children: ReactNode }) {
     if (!current.current.running) { cancelGrace(); change(idle) }
   }, [cancelGrace, change])
 
-  return <TaskContext.Provider value={{ state, start, stop, close, attach }}>{children}</TaskContext.Provider>
+  return <TaskContext.Provider value={{ state, diskRevision, start, stop, close, attach }}>{children}</TaskContext.Provider>
 }

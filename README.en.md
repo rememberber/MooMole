@@ -38,7 +38,7 @@ All screenshots are generated from the current UI with simulated application and
 | **Clean** | Run `mole clean` in preview mode first, review the output, then confirm execution; manage the whitelist through Mole's own interface. |
 | **Uninstall** | Search/filter apps by name, path and source, inspect selections and known size, then preview and confirm. Re-check application identities before direct execution; ambiguous, same-name or hidden selections are blocked. |
 | **Optimize** | Preview OS maintenance through `mole optimize`, review and explicitly confirm; Mole handles permissions and its native whitelist. |
-| **Disk Usage** | Browse folders with a native folder picker, path navigation, search, size breakdown, scan cancellation and Finder reveal. Partial or inaccessible scans are reported. |
+| **Disk Usage** | Choose a folder or enter a path, compare sizes and reveal items in Finder. Large folders show 100 items per page. Search and sort cover all results. You can cancel a scan and see when results are incomplete or unavailable. |
 | **System Status** | View available CPU, GPU, memory pressure, swap, disks (including external volumes), temperature, network and proxy data; unknown measurements stay unknown and stale results are labelled. |
 | **History** | Filter local operations and outcomes, inspect Mole removal logs, open Trash. Permanently deleted items cannot be restored. |
 | **Settings** | Chinese, English and Japanese; system light/dark appearance; independent CLI management, app version, release notes and signed restart updates. |
@@ -53,7 +53,7 @@ System maintenance runs locally without a service, daemon, app database or remot
 
 ## Bundled engine vs. standalone Mole CLI
 
-MooMole 0.6.1 includes a pinned [Mole 1.65.0 revision](https://github.com/tw93/Mole/tree/308bf9911179ddfa40e5df9fdc42095a18ba5cfc). The bundled, verified engine changes only with a MooMole app update. A newer upstream Mole release does not automatically add its changes or fixes to this app.
+Builds from this source tree include a pinned [Mole 1.78.0 revision](https://github.com/tw93/Mole/tree/4dd5c5a7cd04e9e3d9f1d7a4c912fc546a0b938b). The bundled, verified engine changes only with a MooMole app update. A newer upstream Mole release does not automatically add its changes or fixes to this app.
 
 **Settings → Mole CLI management** distinguishes four versions: bundled engine, recognized local CLI installations, official upstream stable release, and the Homebrew core formula. These are queried separately rather than treated as one version. The local CLI is optional and installing it cannot replace the bundled engine.
 

@@ -24,6 +24,24 @@ export const moleCliLatest = () => invoke<LatestCli>('mole_cli_latest')
 
 export interface UninstallIdentity { name: string; path: string; bundleId: string; uninstallName: string }
 
+// Share only concurrent calls. A later refresh always asks Mole for fresh data.
+export function singleFlight<T>(read: () => Promise<T>) {
+  let pending: Promise<T> | null = null
+  return () => pending ??= read().finally(() => { pending = null })
+}
+
+export function cachedRead<T>(read: () => Promise<T>) {
+  let snapshot: T | null = null
+  return {
+    get snapshot() { return snapshot },
+    load: singleFlight(async () => {
+      const result = await read()
+      snapshot = result
+      return result
+    }),
+  }
+}
+
 export const query = <T>(q: Query) => invoke<T>('query', { query: q })
 export const cancelScan = () => invoke<void>('cancel_scan')
 export const chooseDirectory = (prompt: string) => invoke<string | null>('choose_directory', { prompt })

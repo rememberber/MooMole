@@ -1,22 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { AppWindow, ArrowDown, ArrowUp, Box, Eye, FolderOpen, PackageX, RefreshCw, Search, ShieldAlert, ShieldCheck, TerminalSquare, Trash2 } from 'lucide-react'
-import { errorText, query, reveal, type App } from '../api'
+import { errorText, formatBytes, query, reveal, singleFlight, type App } from '../api'
 import { useI18n } from '../i18n'
 import { useTask } from '../task'
 import { Console, Empty, Modal, Page, Spinner } from '../ui'
 
+// Mole's --list formats KB/MB/GB in decimal. Only explicit IEC units are binary.
 const sizeValue = (size: string): number | null => {
-  const m = /^([\d.]+)\s*([KMGT]?)(?:I?B)?$/i.exec(size.trim())
-  if (!m || !Number.isFinite(Number(m[1]))) return null
-  const n = Number(m[1]) * 1024 ** ' KMGT'.indexOf((m[2] || ' ').toUpperCase())
-  return Number.isFinite(n) && n >= 0 ? n : null
-}
-const sizeLabel = (bytes: number) => {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let n = bytes, i = 0
-  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++ }
-  return `${i && n < 100 ? n.toFixed(1) : Math.round(n)} ${units[i]}`
+  const m = /^(\d+(?:\.\d+)?)\s*([KMGT]?)(I?B)?$/i.exec(size.trim())
+  if (!m) return null
+  const base = m[3]?.toUpperCase() === 'IB' ? 1024 : 1000
+  const bytes = Number(m[1]) * base ** ' KMGT'.indexOf((m[2] || ' ').toUpperCase())
+  return Number.isFinite(bytes) ? Math.round(bytes) : null
 }
 const appIdentity = (a: App) => JSON.stringify([a.path, a.bundle_id, a.name, a.uninstall_name])
 const selectedApp = (a: App) => ({ name: a.name, path: a.path, bundleId: a.bundle_id, uninstallName: a.uninstall_name })
@@ -103,18 +99,45 @@ function subscribeIcon(key: string, app: App, notify: IconListener) {
   }
 }
 
+type VisibilityHandler = (visible: boolean) => void
+const iconObservers = new WeakMap<Element, { observer: IntersectionObserver; handlers: Map<Element, VisibilityHandler> }>()
+
+function observeIcon(target: Element, onVisibility: VisibilityHandler) {
+  const root = target.closest('.maintenance-table-scroll')
+  if (!root || typeof IntersectionObserver === 'undefined') return
+  let group = iconObservers.get(root)
+  if (!group) {
+    const handlers = new Map<Element, VisibilityHandler>()
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) handlers.get(entry.target)?.(entry.isIntersecting)
+    }, { root })
+    group = { observer, handlers }
+    iconObservers.set(root, group)
+  }
+  const { observer, handlers } = group
+  handlers.set(target, onVisibility)
+  observer.observe(target)
+  return () => {
+    observer.unobserve(target)
+    handlers.delete(target)
+    if (!handlers.size) {
+      observer.disconnect()
+      iconObservers.delete(root)
+    }
+  }
+}
+
 function InstalledAppIcon({ app, enabled }: { app: App; enabled: boolean }) {
   const key = JSON.stringify([app.path, app.bundle_id])
   const element = useRef<HTMLSpanElement>(null)
   const [icon, setIcon] = useState<{ key: string; source: string | null } | null>(null)
   useEffect(() => {
     const target = element.current
-    if (!target || !enabled || !app.bundle_id || !app.path.startsWith('/') || typeof IntersectionObserver === 'undefined') return
+    if (!target || !enabled || !app.bundle_id || !app.path.startsWith('/')) return
     let alive = true
     let unsubscribe: (() => void) | null = null
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!alive) return
-      if (entry.isIntersecting) {
+    const stopObserving = observeIcon(target, visible => {
+      if (visible) {
         if (!unsubscribe) unsubscribe = subscribeIcon(key, app, (source) => {
           if (alive) setIcon({ key, source })
         })
@@ -122,11 +145,10 @@ function InstalledAppIcon({ app, enabled }: { app: App; enabled: boolean }) {
         unsubscribe?.()
         unsubscribe = null
       }
-    }, { root: target.closest('.maintenance-table-scroll'), threshold: 0 })
-    observer.observe(target)
+    })
     return () => {
       alive = false
-      observer.disconnect()
+      stopObserving?.()
       unsubscribe?.()
     }
   }, [enabled, key, app])
@@ -171,19 +193,22 @@ function directCandidates(apps: App[]): ReadonlySet<string> {
 }
 
 type Sort = 'size' | 'name'
-let cache: App[] | null = null
-let pendingList: Promise<App[]> | null = null
+type ListedApp = App & { sizeBytes: number | null }
+const readApps = singleFlight(async (): Promise<ListedApp[]> => {
+  const apps = await query<App[]>({ kind: 'apps' })
+  return apps.map(app => ({ ...app, sizeBytes: sizeValue(app.size) }))
+})
+
+// Commit the inventory only while mounted so retained selections always compare
+// against the last list actually shown, even if a refresh finishes after navigation.
+let cache: ListedApp[] | null = null
 // Preserve the current browse/selection state for this app session only; never write user inventory to disk.
 let browsing = { search: '', source: '', sort: 'size' as Sort, ascending: false, selected: new Set<string>() }
-const readApps = () => {
-  if (!pendingList) pendingList = query<App[]>({ kind: 'apps' }).finally(() => { pendingList = null })
-  return pendingList
-}
 
 export function UninstallPage() {
   const { t, lang } = useI18n()
   const { state, start } = useTask()
-  const [apps, setApps] = useState<App[] | null>(cache)
+  const [apps, setApps] = useState<ListedApp[] | null>(cache)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -241,7 +266,7 @@ export function UninstallPage() {
       (!source || a.source === source) && (!q || [a.name, a.bundle_id, a.path, a.uninstall_name].some((v) => v.toLowerCase().includes(q))),
     ).sort((a, b) => {
       if (sort === 'size') {
-        const av = sizeValue(a.size), bv = sizeValue(b.size)
+        const av = a.sizeBytes, bv = b.sizeBytes
         if (av == null || bv == null) return av == null ? bv == null ? a.name.localeCompare(b.name, lang) : 1 : -1
         return (ascending ? av - bv : bv - av) || a.name.localeCompare(b.name, lang)
       }
@@ -255,7 +280,7 @@ export function UninstallPage() {
   const visiblePaths = useMemo(() => new Set(shown.map((a) => a.path)), [shown])
   const hidden = chosen.filter((a) => !visiblePaths.has(a.path)).length
   const ambiguousCount = chosen.filter((a) => !directPaths.has(a.path)).length
-  const known = chosen.map((a) => sizeValue(a.size)).filter((s): s is number => s !== null)
+  const known = chosen.map((a) => a.sizeBytes).filter((s): s is number => s !== null)
   const unknown = chosen.length - known.length
   const canPreview = chosen.length > 0 && chosen.length <= 200 && !hidden && !ambiguousCount && !busy && !loading && !error
   const task = mine ? state.task : null
@@ -398,7 +423,7 @@ export function UninstallPage() {
                           </div>
                         </td>
                         <td className="muted maintenance-source-col">{sourceName(a.source)}</td>
-                        <td className="num">{sizeValue(a.size) == null ? '—' : a.size}</td>
+                        <td className="num">{a.sizeBytes == null ? '—' : a.size}</td>
                       </tr>
                     )
                   })}
@@ -424,7 +449,7 @@ export function UninstallPage() {
               <div className="maintenance-selection-summary">
                 <strong>{chosen.length ? t('maintenance.selectedCount', { n: chosen.length }) : t('maintenance.selectionEmpty')}</strong>
                 {chosen.length > 0 && <span title={t('maintenance.sizeHint')}>
-                  {known.length > 0 && t('maintenance.knownSize', { size: sizeLabel(known.reduce((sum, n) => sum + n, 0)) })}
+                  {known.length > 0 && t('maintenance.knownSize', { size: formatBytes(known.reduce((sum, n) => sum + n, 0)) })}
                   {known.length > 0 && unknown > 0 ? ' · ' : ''}{unknown > 0 && t('maintenance.unknownSize', { n: unknown })}
                 </span>}
               </div>
@@ -452,7 +477,7 @@ export function UninstallPage() {
         <p>{t('maintenance.reviewNote')}</p>
         {confirming === 'direct' && <ul className="chosen maintenance-confirm-list">
           {chosen.map((a) => <li key={a.path}>
-            <strong>{a.name} <span className="muted">{sizeValue(a.size) != null ? a.size : '—'}</span></strong>
+            <strong>{a.name} <span className="muted">{a.sizeBytes != null ? a.size : '—'}</span></strong>
             <span className="maintenance-confirm-path">{t('maintenance.selectedPath')}: {a.path}</span>
             {a.bundle_id && <span className="muted maintenance-confirm-path">{t('maintenance.selectedId')}: {a.bundle_id}</span>}
           </li>)}

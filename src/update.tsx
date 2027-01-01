@@ -10,7 +10,6 @@ interface UpdateContextValue {
   available: Update | null
   checking: boolean
   checked: boolean
-  progress: number | null
   downloadProgress: DownloadProgress | null
   ready: boolean
   installing: boolean
@@ -30,6 +29,10 @@ interface UpdateContextValue {
 
 const UpdateContext = createContext<UpdateContextValue | null>(null)
 export const useUpdate = () => useContext(UpdateContext)!
+// The shell only needs a stable badge. Detailed transfer events belong to Settings.
+type Badge = 'task.updateRecovery' | 'task.updateReady' | 'task.updateAvailable' | null
+const UpdateBadgeContext = createContext<Badge>(null)
+export const useUpdateBadge = () => useContext(UpdateBadgeContext)
 // Fresh profiles opt into both safe update operations. Explicit saved
 // choices always win, and installation still requires user confirmation.
 const updatePreferenceDefaults = {
@@ -224,9 +227,10 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     }
   }, [fail])
 
+  const badge = recovery ? 'task.updateRecovery' : ready ? 'task.updateReady' : available ? 'task.updateAvailable' : null
   return (
     <UpdateContext.Provider value={{
-      available, checking, checked, progress: downloadProgress?.percent ?? null, downloadProgress,
+      available, checking, checked, downloadProgress,
       ready, installing, error: failure?.message ?? null, failure, lastChecked, lastCheckFailed, recovery, autoCheck, autoDownload,
       setAutoCheck: (value) => {
         autoCheckRef.current = value
@@ -246,7 +250,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       },
       check: () => checkImpl(false), download, install,
     }}>
-      {children}
+      <UpdateBadgeContext.Provider value={badge}>{children}</UpdateBadgeContext.Provider>
     </UpdateContext.Provider>
   )
 }

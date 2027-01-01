@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CircleAlert, Download, ExternalLink, RefreshCw, TerminalSquare } from 'lucide-react'
-import { errorText, moleCliLatest, moleCliLocal, openLink, type CliInstallation, type CliManageRequest, type LatestCli, type LocalCli } from '../api'
+import { errorText, moleCliLatest, moleCliLocal, openLink, singleFlight, type CliInstallation, type CliManageRequest, type LatestCli, type LocalCli } from '../api'
 import { useI18n } from '../i18n'
 import { useTask } from '../task'
 import { Console, Modal } from '../ui'
@@ -8,19 +8,13 @@ import { Console, Modal } from '../ui'
 const GUIDE = 'https://github.com/tw93/Mole#quick-start'
 const RELEASES = 'https://github.com/tw93/Mole/releases'
 let recent: { value: LatestCli; at: number } | null = null
-let latestFlight: Promise<LatestCli> | null = null
-let localFlight: Promise<LocalCli> | null = null
-function getLocal() {
-  if (!localFlight) localFlight = moleCliLocal().finally(() => { localFlight = null })
-  return localFlight
-}
-function getLatest() {
-  if (!latestFlight) latestFlight = moleCliLatest().then(value => {
-    recent = { value, at: Date.now() }
-    return value
-  }).finally(() => { latestFlight = null })
-  return latestFlight
-}
+const getLocal = singleFlight(moleCliLocal)
+const getLatest = singleFlight(async () => {
+  const value = await moleCliLatest()
+  recent = { value, at: Date.now() }
+  return value
+})
+
 function compare(a?: string | null, b?: string | null): number | null {
   if (!a || !b || !/^\d+\.\d+\.\d+$/.test(a) || !/^\d+\.\d+\.\d+$/.test(b)) return null
   const av=a.split('.').map(Number), bv=b.split('.').map(Number)

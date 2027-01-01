@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, History as HistoryIcon, RefreshCw, Search, Trash2 } from 'lucide-react'
-import { errorText, formatBytes, openTrash, query, type Session } from '../api'
+import { cachedRead, errorText, formatBytes, openTrash, query, type Session } from '../api'
 import { useI18n, type Key } from '../i18n'
 import { Empty, Page, Spinner } from '../ui'
 
@@ -23,18 +23,12 @@ interface HistoryResult { sessions: Operation[]; deletions: Deletion[]; limit?: 
 type Period = 'all' | 'today' | 'week' | 'month'
 type ResultFilter = 'all' | 'failed' | 'skipped'
 const limit = 200
-let historyFlight: Promise<HistoryResult> | null = null
-let cached: HistoryResult | null = null
-function getHistory() {
-  if (!historyFlight) {
-    historyFlight = query<HistoryResult>({kind:'history',limit}).then(h => {
-      if (!h || !Array.isArray(h.sessions) || !Array.isArray(h.deletions)) throw new Error('Invalid Mole history')
-      cached = h
-      return h
-    }).finally(() => {historyFlight = null})
-  }
-  return historyFlight
-}
+const historyRead = cachedRead(async () => {
+  const result = await query<HistoryResult>({ kind: 'history', limit })
+  if (!result || !Array.isArray(result.sessions) || !Array.isArray(result.deletions)) throw new Error('Invalid Mole history')
+  return result
+})
+
 function parseDate(value?: string) {
   if (!value) return null
   // Operations log uses local wall time, deletion log uses ISO with UTC offset.
@@ -56,7 +50,7 @@ const count = (v?: number) => typeof v === 'number' && Number.isFinite(v) && v >
 
 export function HistoryPage() {
   const { t, lang } = useI18n()
-  const [data, setData] = useState<HistoryResult | null>(cached)
+  const [data, setData] = useState<HistoryResult | null>(historyRead.snapshot)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<'sessions' | 'deletions'>('sessions')
@@ -75,7 +69,7 @@ export function HistoryPage() {
     setLoading(true)
     setError(null)
     try {
-      const h = await getHistory()
+      const h = await historyRead.load()
       if (alive.current) setData(h)
     } catch (e) {
       if (alive.current) setError(errorText(e))
